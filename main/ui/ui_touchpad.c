@@ -1513,9 +1513,9 @@ static void build_page(lv_obj_t *scr)
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
-/* sidebar == NULL: embedded in Mix -- cfg_file instead of the NVS
+/* sidebar == NULL: embedded in Mix -- *cfg instead of the NVS
  * selection, no sidebar of our own, Settings' look stays Mix's. */
-static void touchpad_enter_common(lv_obj_t *sidebar, const char *cfg_file)
+static void touchpad_enter_common(lv_obj_t *sidebar, const ui_touchpad_config_t *cfg)
 {
     s_embedded = (sidebar == NULL);
     s_bg_pool_path[0] = '\0';
@@ -1524,7 +1524,7 @@ static void touchpad_enter_common(lv_obj_t *sidebar, const char *cfg_file)
      * leaves s_cfg all-empty (flat colors, default gear glyph). Every mode
      * re-applies Settings' appearance on enter, same as Media. */
     if (s_embedded) {
-        ui_touchpad_config_load_file(&s_cfg, cfg_file);
+        s_cfg = *cfg;
     } else {
         ui_touchpad_config_load(&s_cfg);
         ui_settings_apply_appearance(&s_cfg.settings);
@@ -1568,10 +1568,10 @@ void ui_touchpad_enter(lv_obj_t *sidebar)
     touchpad_enter_common(sidebar, NULL);
 }
 
-bool ui_touchpad_embed_enter(const char *cfg_file)
+bool ui_touchpad_embed_enter(const ui_touchpad_config_t *cfg)
 {
-    if (!cfg_file) return false;
-    touchpad_enter_common(NULL, cfg_file);
+    if (!cfg) return false;
+    touchpad_enter_common(NULL, cfg);
     return true;
 }
 

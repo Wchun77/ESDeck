@@ -2,7 +2,8 @@
 
 #include <stdbool.h>
 #include "app_config.h"     /* CFG_FNAME_LEN, CFG_BG_LEN, cfg_scan_result_t -- shared across every mode's config picker */
-#include "ui_settings.h"   /* ui_settings_appearance_t -- reused verbatim for the "settings" object below */
+#include "ui_settings.h"
+#include "cJSON.h"   /* ui_settings_appearance_t -- reused verbatim for the "settings" object below */
 
 typedef struct {
     char bg_image[CFG_BG_LEN];         /* Media player card's own bg, under SD_PATH_ASSETS_BG; empty = flat color */
@@ -28,9 +29,9 @@ typedef struct {
  * should treat that as "no config" rather than surface it as an error. */
 bool ui_media_config_load(ui_media_config_t *cfg);
 
-/* Same, but a given file under config/media instead of the NVS selection
- * (Mix mode references configs by name). */
-bool ui_media_config_load_file(ui_media_config_t *cfg, const char *fname);
+/* Same fields from an already parsed object (zeroes *cfg first). Mix
+ * mode keeps its Media page in its own JSON. */
+void ui_media_config_load_json(ui_media_config_t *cfg, const cJSON *root);
 
 /*
  * Save / load selected media config filename to/from NVS.

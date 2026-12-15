@@ -37,11 +37,11 @@ void ui_touchpad_enter(lv_obj_t *sidebar);
  * read period. Safe to call when not entered. */
 void ui_touchpad_exit(void);
 
-/* Mix mode: the pad of config/touchpad/<cfg_file> in the content area,
+/* Mix mode: the pad of *cfg (copied) in the content area,
  * without its sidebar (keyboard button, hotkeys / wheel); Settings' look
  * stays Mix's, the bg comes from Mix's image pool.
  * ui_touchpad_embed_exit() tears it down. */
-bool ui_touchpad_embed_enter(const char *cfg_file);
+bool ui_touchpad_embed_enter(const ui_touchpad_config_t *cfg);
 void ui_touchpad_embed_exit(void);
 
 /* Hide / show the content page while the Settings panel is up --

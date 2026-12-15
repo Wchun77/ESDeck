@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "app_config.h"
 #include "ui_settings.h"
+#include "cJSON.h"
 
 /* UI_MONITOR_PATH (config/monitor JSON directory) and UI_MONITOR_FONT_PATH
  * (the clock-specific pre-rasterized .bin font folder) are genuinely
@@ -51,11 +52,16 @@ typedef struct {
     int      sep_width;
 } mon_clock_cfg_t;
 
-/* Maximum number of data pages (excluding the fixed clock page). */
+/* Maximum number of data pages (excluding the fixed clock page) in a
+ * Monitor config file. */
 #define MON_PAGE_MAX        3
 
+/* Room for data pages: a Mix config can hold more Monitor pages than a
+ * Monitor config (up to MIX_MAX_PAGES). */
+#define MON_PAGE_CAP        16
+
 /* Total pages including the fixed clock page. */
-#define MON_TOTAL_PAGE_MAX  (1 + MON_PAGE_MAX)
+#define MON_TOTAL_PAGE_MAX  (1 + MON_PAGE_CAP)
 
 /* Maximum cells per data page. */
 #define MON_PAGE_CELLS      4
@@ -92,7 +98,7 @@ typedef struct {
 
 typedef struct {
     mon_clock_cfg_t           clock;
-    mon_page_cfg_t            pages[MON_PAGE_MAX];
+    mon_page_cfg_t            pages[MON_PAGE_CAP];
     int                       page_count;   /* 0 = no data pages */
     ui_settings_appearance_t  settings;     /* "settings" object in the JSON, sibling to "clock" / "pages" */
 } monitor_cfg_t;
@@ -104,9 +110,12 @@ typedef struct {
  */
 void ui_monitor_config_load(monitor_cfg_t *cfg);
 
-/* Same, but a given file under config/monitor instead of the NVS
- * selection (Mix mode references configs by name). */
-void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *fname);
+/* Building blocks for Mix mode, which keeps its Monitor pages in its own
+ * JSON: defaults for a whole cfg, a "clock" object, one "pages" entry
+ * (idx only names an unnamed page). */
+void ui_monitor_config_defaults(monitor_cfg_t *cfg);
+void ui_monitor_config_parse_clock(mon_clock_cfg_t *clk, const cJSON *obj);
+void ui_monitor_config_parse_page(mon_page_cfg_t *p, const cJSON *obj, int idx);
 
 /*
  * Free any heap memory allocated by ui_monitor_config_load.

@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "app_config.h"
 #include "ui_settings.h"
+#include "cJSON.h"
 
 /* Deck mode's own config file format/loader -- named ui_deck_config (not
  * just ui_config) because this only ever handled Deck: it predates
@@ -73,9 +74,9 @@ typedef struct {
  */
 bool ui_deck_config_load(deck_cfg_t *cfg);
 
-/* Same, but a given file under UI_DECK_CONFIG_PATH instead of the NVS
- * selection (Mix mode references configs by name). */
-bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname);
+/* One page object (same format as an entry of "pages") -> a one-page
+ * *cfg. Mix mode keeps its Deck pages in its own JSON. */
+bool ui_deck_config_load_page_json(deck_cfg_t *cfg, const cJSON *page_obj);
 
 /*
  * Free all heap memory allocated by ui_deck_config_load().

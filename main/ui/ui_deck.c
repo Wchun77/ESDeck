@@ -505,34 +505,13 @@ void ui_deck_destroy(void)
  * and the image pool (already reserved); the page's icons are decoded
  * into that pool here, so a second visit is a cache hit.
  * ----------------------------------------------------------------------- */
-bool ui_deck_embed_enter(const char *cfg_file, const char *page_name)
+bool ui_deck_embed_enter(deck_cfg_t *cfg)
 {
-    deck_cfg_t cfg;
-    if (!cfg_file || !page_name || !ui_deck_config_load_file(&cfg, cfg_file)) return false;
-
-    int idx = -1;
-    for (int i = 0; i < cfg.page_count; i++) {
-        if (strcmp(cfg.pages[i].name, page_name) == 0) { idx = i; break; }
-    }
-    if (idx < 0) {
-        ESP_LOGW("DECK", "embed: page \"%s\" not in %s", page_name, cfg_file);
-        ui_deck_config_free(&cfg);
+    if (!cfg || cfg->page_count != 1 || !cfg->pages) {
+        if (cfg) ui_deck_config_free(cfg);
         return false;
     }
-
-    /* Keep only that page: move it into a one-page array, let
-     * ui_deck_config_free() release the rest. */
-    page_cfg_t *one = calloc(1, sizeof(page_cfg_t));
-    if (!one) {
-        ui_deck_config_free(&cfg);
-        return false;
-    }
-    one[0] = cfg.pages[idx];
-    cfg.pages[idx].buttons      = NULL;
-    cfg.pages[idx].button_count = 0;
-    ui_deck_config_free(&cfg);
-    cfg.pages      = one;
-    cfg.page_count = 1;
+    page_cfg_t *one = cfg->pages;
 
     for (int b = 0; b < shown_buttons(&one[0]); b++) {
         if (!one[0].buttons[b].icon[0]) continue;
@@ -545,7 +524,7 @@ bool ui_deck_embed_enter(const char *cfg_file, const char *page_name)
     }
 
     s_embedded = true;
-    ui_deck_build(NULL, &cfg);   /* takes over cfg */
+    ui_deck_build(NULL, cfg);   /* takes over cfg */
     return true;
 }
 

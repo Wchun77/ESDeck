@@ -11,6 +11,8 @@
 
 #define TAG  "[MEDIA_CFG]"
 
+static bool ui_media_config_load_file(ui_media_config_t *cfg, const char *nvs_fname);
+
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
@@ -25,7 +27,7 @@ bool ui_media_config_load(ui_media_config_t *cfg)
     return ui_media_config_load_file(cfg, nvs_fname);
 }
 
-bool ui_media_config_load_file(ui_media_config_t *cfg, const char *nvs_fname)
+static bool ui_media_config_load_file(ui_media_config_t *cfg, const char *nvs_fname)
 {
     memset(cfg, 0, sizeof(*cfg));
 
@@ -42,6 +44,16 @@ bool ui_media_config_load_file(ui_media_config_t *cfg, const char *nvs_fname)
         return false;
     }
 
+    ui_media_config_load_json(cfg, root);
+    cJSON_Delete(root);
+    ESP_LOGI(TAG, "loaded: %s bg_image=\"%s\" settings.bg_image=\"%s\" settings.side_icon=\"%s\"",
+             path, cfg->bg_image, cfg->settings.bg_image, cfg->settings.side_icon);
+    return true;
+}
+
+void ui_media_config_load_json(ui_media_config_t *cfg, const cJSON *root)
+{
+    memset(cfg, 0, sizeof(*cfg));
     cfg_str_field(root, "bg_image", cfg->bg_image, sizeof(cfg->bg_image));
 
     cJSON *settings_obj = cJSON_GetObjectItem(root, "settings");
@@ -49,11 +61,6 @@ bool ui_media_config_load_file(ui_media_config_t *cfg, const char *nvs_fname)
         cfg_str_field(settings_obj, "bg_image",  cfg->settings.bg_image,  sizeof(cfg->settings.bg_image));
         cfg_str_field(settings_obj, "side_icon", cfg->settings.side_icon, sizeof(cfg->settings.side_icon));
     }
-
-    cJSON_Delete(root);
-    ESP_LOGI(TAG, "loaded: %s bg_image=\"%s\" settings.bg_image=\"%s\" settings.side_icon=\"%s\"",
-             path, cfg->bg_image, cfg->settings.bg_image, cfg->settings.side_icon);
-    return true;
 }
 
 bool ui_media_config_nvs_save(const char *filename)

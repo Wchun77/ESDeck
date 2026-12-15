@@ -876,13 +876,11 @@ static void monitor_timer_cb(lv_timer_t *t)
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
-static int monitor_page_index(const char *page);
-
-/* sidebar == NULL: embedded in Mix -- cfg_file instead of the NVS
+/* sidebar == NULL: embedded in Mix -- *cfg instead of the NVS
  * selection, no sidebar buttons / Settings look / pool reserve / PC
- * subscribe, and show_name (UI_MONITOR_PAGE_CLOCK or a data page's name)
- * is the page shown first; NULL or not found = Clock. */
-static void monitor_enter_common(lv_obj_t *sidebar, const char *cfg_file, const char *show_name)
+ * subscribe, and show_page is the page shown first (out of range =
+ * Clock). */
+static void monitor_enter_common(lv_obj_t *sidebar, const monitor_cfg_t *cfg, int show_page)
 {
     s_embedded = (sidebar == NULL);
     memset(s_sidebar_btns, 0, sizeof(s_sidebar_btns));
@@ -912,7 +910,7 @@ static void monitor_enter_common(lv_obj_t *sidebar, const char *cfg_file, const 
     }
 
     /* Load config first so page_count is known */
-    if (s_embedded) ui_monitor_config_load_file(&s_mon_cfg, cfg_file);
+    if (s_embedded) s_mon_cfg = *cfg;
     else            ui_monitor_config_load(&s_mon_cfg);
     s_total_pages = 1 + s_mon_cfg.page_count;   /* clock + data pages */
 
@@ -984,7 +982,6 @@ static void monitor_enter_common(lv_obj_t *sidebar, const char *cfg_file, const 
         s_sidebar_has_icon[i] = has_icon;
     }
 
-    int show_page = show_name ? monitor_page_index(show_name) : MON_PAGE_IDX_CLOCK;
     if (show_page < 0 || show_page >= s_total_pages) show_page = MON_PAGE_IDX_CLOCK;
 
     /* Highlight clock button */
@@ -1051,38 +1048,21 @@ static void monitor_enter_common(lv_obj_t *sidebar, const char *cfg_file, const 
 
 void ui_monitor_enter(lv_obj_t *sidebar)
 {
-    monitor_enter_common(sidebar, NULL, NULL);
+    monitor_enter_common(sidebar, NULL, MON_PAGE_IDX_CLOCK);
 }
 
-/* "@clock" = the Clock page, else a data page by name; -1 if none. */
-static int monitor_page_index(const char *page)
+bool ui_monitor_embed_enter(const monitor_cfg_t *cfg, int page)
 {
-    if (!page) return -1;
-    if (strcmp(page, UI_MONITOR_PAGE_CLOCK) == 0) return MON_PAGE_IDX_CLOCK;
-    for (int i = 1; i < s_total_pages; i++)
-        if (strcmp(s_mon_cfg.pages[i - 1].name, page) == 0) return i;
-    return -1;
-}
-
-bool ui_monitor_embed_enter(const char *cfg_file, const char *page)
-{
-    if (!cfg_file || !page) return false;
-    monitor_enter_common(NULL, cfg_file, page);
-    if (monitor_page_index(page) < 0) {
-        ESP_LOGW(TAG, "embed: page \"%s\" not in %s", page, cfg_file);
-        ui_monitor_exit();
-        return false;
-    }
+    if (!cfg || page < 0 || page > cfg->page_count || page >= MON_TOTAL_PAGE_MAX) return false;
+    monitor_enter_common(NULL, cfg, page);
     return true;
 }
 
-bool ui_monitor_embed_show(const char *page)
+bool ui_monitor_embed_show(int page)
 {
-    if (!s_embedded) return false;
-    int idx = monitor_page_index(page);
-    if (idx < 0) return false;
+    if (!s_embedded || page < 0 || page >= s_total_pages) return false;
     if (s_pages[s_cur_page]) lv_obj_add_flag(s_pages[s_cur_page], LV_OBJ_FLAG_HIDDEN);
-    s_cur_page = idx;
+    s_cur_page = page;
     monitor_lazy_bg_set(s_cur_page);
     lv_obj_clear_flag(s_pages[s_cur_page], LV_OBJ_FLAG_HIDDEN);
     return true;

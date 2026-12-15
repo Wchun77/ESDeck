@@ -785,9 +785,9 @@ static void build_player_card(lv_obj_t *scr)
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
-/* sidebar == NULL: embedded in Mix -- cfg_file instead of the NVS
+/* sidebar == NULL: embedded in Mix -- *cfg instead of the NVS
  * selection, no sidebar level bar, Settings' look stays Mix's. */
-static void media_enter_common(lv_obj_t *sidebar, const char *cfg_file)
+static void media_enter_common(lv_obj_t *sidebar, const ui_media_config_t *cfg)
 {
     lv_obj_t *scr = lv_scr_act();
     s_embedded = (sidebar == NULL);
@@ -809,7 +809,7 @@ static void media_enter_common(lv_obj_t *sidebar, const char *cfg_file)
      * need to special-case NULL here, passing it unconditionally is
      * already equivalent. */
     if (s_embedded) {
-        ui_media_config_load_file(&s_media_cfg, cfg_file);
+        s_media_cfg = *cfg;
     } else {
         ui_media_config_load(&s_media_cfg);
         ui_settings_apply_appearance(&s_media_cfg.settings);
@@ -849,10 +849,10 @@ void ui_media_enter(lv_obj_t *sidebar)
     media_enter_common(sidebar, NULL);
 }
 
-bool ui_media_embed_enter(const char *cfg_file)
+bool ui_media_embed_enter(const ui_media_config_t *cfg)
 {
-    if (!cfg_file) return false;
-    media_enter_common(NULL, cfg_file);
+    if (!cfg) return false;
+    media_enter_common(NULL, cfg);
     return true;
 }
 

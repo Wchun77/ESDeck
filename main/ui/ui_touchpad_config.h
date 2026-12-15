@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "app_config.h"     /* CFG_FNAME_LEN, CFG_BG_LEN, cfg_scan_result_t */
 #include "ui_settings.h"   /* ui_settings_appearance_t */
+#include "cJSON.h"
 
 /* Touchpad mode appearance -- same schema as Media's (ui_media_config.h),
  * loaded from whichever config/touchpad/<name>.json is selected in NVS:
@@ -60,9 +61,9 @@ typedef struct {
  * as "no config", not an error. */
 bool ui_touchpad_config_load(ui_touchpad_config_t *cfg);
 
-/* Same, but a given file under config/touchpad instead of the NVS
- * selection (Mix mode references configs by name). */
-bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *fname);
+/* Same fields from an already parsed object (zeroes *cfg first). Mix
+ * mode keeps its Touchpad page in its own JSON. */
+void ui_touchpad_config_load_json(ui_touchpad_config_t *cfg, const cJSON *root);
 
 bool ui_touchpad_config_nvs_save(const char *filename);
 bool ui_touchpad_config_nvs_load(char *out, size_t out_size);

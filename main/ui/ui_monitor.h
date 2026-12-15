@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "ui_monitor_config.h"
 
 /*
  * Monitor mode: clock page (fixed) + up to MON_PAGE_MAX data pages.
@@ -39,16 +40,15 @@
  * sidebar is the shared static sidebar strip from ui_build_static(). */
 void ui_monitor_enter(lv_obj_t *sidebar);
 
-/* Mix mode: config/monitor/<cfg_file> in the content area, showing page
- * (UI_MONITOR_PAGE_CLOCK or a data page's name) -- no sidebar buttons,
- * no PC subscribe (Mix keeps that), Settings' look and the image pool
- * stay Mix's (pool already reserved). false (nothing left built) if the
- * page isn't there. ui_monitor_embed_show() switches to another page of
- * the same config without rebuilding; ui_monitor_embed_exit() tears it
- * down, leaving the pool alone. */
-#define UI_MONITOR_PAGE_CLOCK "@clock"
-bool ui_monitor_embed_enter(const char *cfg_file, const char *page);
-bool ui_monitor_embed_show(const char *page);
+/* Mix mode: *cfg (copied) in the content area, showing page index page
+ * (0 = Clock, 1.. = cfg->pages[page - 1]) -- no sidebar buttons, no PC
+ * subscribe (Mix keeps that), Settings' look and the image pool stay
+ * Mix's (pool already reserved). false (nothing left built) if there's no
+ * such page. ui_monitor_embed_show() switches to another page without
+ * rebuilding; ui_monitor_embed_exit() tears it down, leaving the pool
+ * alone. */
+bool ui_monitor_embed_enter(const monitor_cfg_t *cfg, int page);
+bool ui_monitor_embed_show(int page);
 void ui_monitor_embed_exit(void);
 
 /* Tear down all monitor widgets and stop the update timer. */

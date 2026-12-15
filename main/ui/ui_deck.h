@@ -30,12 +30,12 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg);
 /* Tear down all deck widgets, free image pool, free config. */
 void ui_deck_destroy(void);
 
-/* Mix mode: build just the page named page_name of config/deck/<cfg_file>
+/* Mix mode: build the one-page *cfg (ui_deck_config_load_page_json())
  * into the content area -- no sidebar buttons, Settings' look and the
- * image pool stay Mix's (the pool must already be reserved). false if the
- * file or page isn't there (nothing built). ui_deck_embed_exit() tears it
- * down again, leaving the pool alone. */
-bool ui_deck_embed_enter(const char *cfg_file, const char *page_name);
+ * image pool stay Mix's (the pool must already be reserved). Takes over
+ * *cfg either way. ui_deck_embed_exit() tears it down again, leaving the
+ * pool alone. */
+bool ui_deck_embed_enter(deck_cfg_t *cfg);
 void ui_deck_embed_exit(void);
 
 /* Hide the currently shown page and clear its sidebar highlight without

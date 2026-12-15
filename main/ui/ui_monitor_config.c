@@ -9,6 +9,8 @@
 
 #define TAG  "MON_CFG"
 
+static void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *nvs_fname);
+
 /* -----------------------------------------------------------------------
  * Helpers
  * ----------------------------------------------------------------------- */
@@ -83,6 +85,67 @@ static mon_cell_id_t parse_cell_id(const char *s)
     }
     return MON_CELL_NONE;
 }
+/* -----------------------------------------------------------------------
+ * Pieces (also used by Mix mode)
+ * ----------------------------------------------------------------------- */
+void ui_monitor_config_defaults(monitor_cfg_t *cfg)
+{
+    set_defaults(cfg);
+}
+
+void ui_monitor_config_parse_clock(mon_clock_cfg_t *clock, const cJSON *obj)
+{
+    cJSON *clk = (cJSON *)obj;
+    cfg_str_field(clk, "bg_image",  clock->bg_image,  CFG_BG_LEN);
+    cfg_str_field(clk, "side_icon", clock->side_icon, MON_CFG_ICON_LEN);
+    cfg_str_field(clk, "font_time", clock->font_time, MON_CFG_FONT_LEN);
+    cfg_str_field(clk, "font_sec",  clock->font_sec,  MON_CFG_FONT_LEN);
+    cfg_str_field(clk, "font_date", clock->font_date, MON_CFG_FONT_LEN);
+
+    clock->col_time  = color_field(clk, "col_time",  MON_CFG_DEF_COL_TIME);
+    clock->col_colon = color_field(clk, "col_colon", MON_CFG_DEF_COL_COLON);
+    clock->col_date  = color_field(clk, "col_date",  MON_CFG_DEF_COL_DATE);
+    clock->col_day   = color_field(clk, "col_day",   MON_CFG_DEF_COL_DAY);
+    clock->col_sec   = color_field(clk, "col_sec",   MON_CFG_DEF_COL_SEC);
+    clock->sep_color = color_field(clk, "sep_color", MON_CFG_DEF_SEP_COLOR);
+    clock->sep_width = int_field  (clk, "sep_width", MON_CFG_DEF_SEP_WIDTH);
+    clock->opa_time  = (uint8_t)int_field(clk, "opa_time",  255);
+    clock->opa_colon = (uint8_t)int_field(clk, "opa_colon", 255);
+    clock->opa_date  = (uint8_t)int_field(clk, "opa_date",  255);
+    clock->opa_day   = (uint8_t)int_field(clk, "opa_day",   255);
+    clock->opa_sec   = (uint8_t)int_field(clk, "opa_sec",   255);
+    clock->colon_gap = int_field(clk, "colon_gap", 30);
+}
+
+void ui_monitor_config_parse_page(mon_page_cfg_t *p, const cJSON *obj, int idx)
+{
+    memset(p, 0, sizeof(*p));
+    if (!cJSON_IsObject(obj)) {
+        snprintf(p->name, MON_PAGE_NAME_LEN, "Page %d", idx + 1);
+        return;
+    }
+    cJSON *pg = (cJSON *)obj;
+    cfg_str_field(pg, "name",      p->name,      MON_PAGE_NAME_LEN);
+    cfg_str_field(pg, "bg_image",  p->bg_image,  CFG_BG_LEN);
+    cfg_str_field(pg, "side_icon", p->side_icon, MON_CFG_ICON_LEN);
+
+    /* Default page name if absent */
+    if (p->name[0] == '\0')
+        snprintf(p->name, MON_PAGE_NAME_LEN, "Page %d", idx + 1);
+
+    cJSON *cells = cJSON_GetObjectItem(pg, "cells");
+    if (cJSON_IsArray(cells)) {
+        int nc = cJSON_GetArraySize(cells);
+        if (nc > MON_PAGE_CELLS) nc = MON_PAGE_CELLS;
+        for (int j = 0; j < nc; j++) {
+            cJSON *cell = cJSON_GetArrayItem(cells, j);
+            if (cJSON_IsString(cell))
+                p->cells[j] = parse_cell_id(cell->valuestring);
+            /* null in JSON -> MON_CELL_NONE (already zero from memset) */
+        }
+    }
+}
+
 void ui_monitor_config_load(monitor_cfg_t *cfg)
 {
     char nvs_fname[CFG_FNAME_LEN];
@@ -94,7 +157,7 @@ void ui_monitor_config_load(monitor_cfg_t *cfg)
     ui_monitor_config_load_file(cfg, nvs_fname);
 }
 
-void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *nvs_fname)
+static void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *nvs_fname)
 {
     set_defaults(cfg);
 
@@ -117,27 +180,7 @@ void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *nvs_fname)
 
     /* Clock section */
     cJSON *clk = cJSON_GetObjectItem(root, "clock");
-    if (cJSON_IsObject(clk)) {
-        cfg_str_field(clk, "bg_image",  cfg->clock.bg_image,  CFG_BG_LEN);
-        cfg_str_field(clk, "side_icon", cfg->clock.side_icon, MON_CFG_ICON_LEN);
-        cfg_str_field(clk, "font_time", cfg->clock.font_time, MON_CFG_FONT_LEN);
-        cfg_str_field(clk, "font_sec",  cfg->clock.font_sec,  MON_CFG_FONT_LEN);
-        cfg_str_field(clk, "font_date", cfg->clock.font_date, MON_CFG_FONT_LEN);
-
-        cfg->clock.col_time  = color_field(clk, "col_time",  MON_CFG_DEF_COL_TIME);
-        cfg->clock.col_colon = color_field(clk, "col_colon", MON_CFG_DEF_COL_COLON);
-        cfg->clock.col_date  = color_field(clk, "col_date",  MON_CFG_DEF_COL_DATE);
-        cfg->clock.col_day   = color_field(clk, "col_day",   MON_CFG_DEF_COL_DAY);
-        cfg->clock.col_sec   = color_field(clk, "col_sec",   MON_CFG_DEF_COL_SEC);
-        cfg->clock.sep_color = color_field(clk, "sep_color", MON_CFG_DEF_SEP_COLOR);
-        cfg->clock.sep_width = int_field  (clk, "sep_width", MON_CFG_DEF_SEP_WIDTH);
-        cfg->clock.opa_time  = (uint8_t)int_field(clk, "opa_time",  255);
-        cfg->clock.opa_colon = (uint8_t)int_field(clk, "opa_colon", 255);
-        cfg->clock.opa_date  = (uint8_t)int_field(clk, "opa_date",  255);
-        cfg->clock.opa_day   = (uint8_t)int_field(clk, "opa_day",   255);
-        cfg->clock.opa_sec   = (uint8_t)int_field(clk, "opa_sec",   255);
-        cfg->clock.colon_gap = int_field(clk, "colon_gap", 30);
-    }
+    if (cJSON_IsObject(clk)) ui_monitor_config_parse_clock(&cfg->clock, clk);
 
     /* Settings section -- Settings page's own bg_image/side_icon, sibling
      * to "clock", so it follows whichever Monitor config is active. */
@@ -153,32 +196,8 @@ void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *nvs_fname)
         int n = cJSON_GetArraySize(pages);
         if (n > MON_PAGE_MAX) n = MON_PAGE_MAX;
         cfg->page_count = n;
-
-        for (int i = 0; i < n; i++) {
-            cJSON *pg = cJSON_GetArrayItem(pages, i);
-            if (!cJSON_IsObject(pg)) continue;
-
-            mon_page_cfg_t *p = &cfg->pages[i];
-            cfg_str_field(pg, "name",      p->name,      MON_PAGE_NAME_LEN);
-            cfg_str_field(pg, "bg_image",  p->bg_image,  CFG_BG_LEN);
-            cfg_str_field(pg, "side_icon", p->side_icon, MON_CFG_ICON_LEN);
-
-            /* Default page name if absent */
-            if (p->name[0] == '\0')
-                snprintf(p->name, MON_PAGE_NAME_LEN, "Page %d", i + 1);
-
-            cJSON *cells = cJSON_GetObjectItem(pg, "cells");
-            if (cJSON_IsArray(cells)) {
-                int nc = cJSON_GetArraySize(cells);
-                if (nc > MON_PAGE_CELLS) nc = MON_PAGE_CELLS;
-                for (int j = 0; j < nc; j++) {
-                    cJSON *cell = cJSON_GetArrayItem(cells, j);
-                    if (cJSON_IsString(cell))
-                        p->cells[j] = parse_cell_id(cell->valuestring);
-                    /* null in JSON -> MON_CELL_NONE (already zero from memset) */
-                }
-            }
-        }
+        for (int i = 0; i < n; i++)
+            ui_monitor_config_parse_page(&cfg->pages[i], cJSON_GetArrayItem(pages, i), i);
     }
 
     cJSON_Delete(root);

@@ -13,6 +13,8 @@
 
 #define TAG  "[DECK_CFG]"
 
+static bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname);
+
 /* --------------------------------------------------------------------------
  * Internal helpers
  * -------------------------------------------------------------------------- */
@@ -51,6 +53,59 @@ static char *build_action_json(const cJSON *btn_obj, uint16_t *len_out)
     return out;
 }
 
+/* One page object -> *page (zeroed by the caller). false only on OOM;
+ * the caller frees whatever was allocated with ui_deck_config_free(). */
+static bool parse_page(page_cfg_t *page, const cJSON *page_obj, int pi)
+{
+    const cJSON *name = cJSON_GetObjectItem(page_obj, "name");
+    if (cJSON_IsString(name) && name->valuestring)
+        snprintf(page->name, UI_DECK_CONFIG_NAME_LEN, "%s", name->valuestring);
+    else
+        snprintf(page->name, UI_DECK_CONFIG_NAME_LEN, "P%d", pi + 1);
+
+    cJSON *bg = cJSON_GetObjectItem(page_obj, "bg_image");
+    if (cJSON_IsString(bg) && bg->valuestring)
+        snprintf(page->bg_image, CFG_BG_LEN, "%s", bg->valuestring);
+
+    cJSON *side_icon = cJSON_GetObjectItem(page_obj, "side_icon");
+    if (cJSON_IsString(side_icon) && side_icon->valuestring)
+        snprintf(page->side_icon, UI_DECK_CONFIG_SIDE_ICON_LEN, "%s", side_icon->valuestring);
+
+    cJSON *btns_arr = cJSON_GetObjectItem(page_obj, "buttons");
+    if (!cJSON_IsArray(btns_arr)) {
+        ESP_LOGW(TAG, "Page %d has no buttons array", pi);
+        return true;
+    }
+
+    int btn_count = cJSON_GetArraySize(btns_arr);
+    if (btn_count <= 0) return true;
+
+    page->buttons = calloc((size_t)btn_count, sizeof(btn_cfg_t));
+    if (!page->buttons) {
+        ESP_LOGE(TAG, "OOM allocating buttons for page %d", pi);
+        return false;
+    }
+    page->button_count = (uint8_t)btn_count;
+
+    for (int bi = 0; bi < btn_count; bi++) {
+        cJSON *btn_obj = cJSON_GetArrayItem(btns_arr, bi);
+        btn_cfg_t *btn = &page->buttons[bi];
+
+        cJSON *label = cJSON_GetObjectItem(btn_obj, "label");
+        if (cJSON_IsString(label) && label->valuestring)
+            snprintf(btn->label, UI_DECK_CONFIG_LABEL_LEN, "%s", label->valuestring);
+        else
+            snprintf(btn->label, UI_DECK_CONFIG_LABEL_LEN, "%d", bi + 1);
+
+        cJSON *icon = cJSON_GetObjectItem(btn_obj, "icon");
+        if (cJSON_IsString(icon) && icon->valuestring)
+            snprintf(btn->icon, UI_DECK_CONFIG_ICON_LEN, "%s", icon->valuestring);
+
+        btn->action = build_action_json(btn_obj, &btn->action_len);
+    }
+    return true;
+}
+
 /* --------------------------------------------------------------------------
  * Public API
  * -------------------------------------------------------------------------- */
@@ -75,7 +130,7 @@ bool ui_deck_config_load(deck_cfg_t *cfg)
     return ui_deck_config_load_file(cfg, nvs_fname);
 }
 
-bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname)
+static bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname)
 {
     memset(cfg, 0, sizeof(*cfg));
 
@@ -131,61 +186,30 @@ bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname)
     cfg->page_count = (uint8_t)page_count;
 
     for (int pi = 0; pi < page_count; pi++) {
-        cJSON *page_obj = cJSON_GetArrayItem(pages_arr, pi);
-        page_cfg_t *page = &cfg->pages[pi];
-
-        cJSON *name = cJSON_GetObjectItem(page_obj, "name");
-        if (cJSON_IsString(name) && name->valuestring)
-            snprintf(page->name, UI_DECK_CONFIG_NAME_LEN, "%s", name->valuestring);
-        else
-            snprintf(page->name, UI_DECK_CONFIG_NAME_LEN, "P%d", pi + 1);
-
-        cJSON *bg = cJSON_GetObjectItem(page_obj, "bg_image");
-        if (cJSON_IsString(bg) && bg->valuestring)
-            snprintf(page->bg_image, CFG_BG_LEN, "%s", bg->valuestring);
-
-        cJSON *side_icon = cJSON_GetObjectItem(page_obj, "side_icon");
-        if (cJSON_IsString(side_icon) && side_icon->valuestring)
-            snprintf(page->side_icon, UI_DECK_CONFIG_SIDE_ICON_LEN, "%s", side_icon->valuestring);
-
-        cJSON *btns_arr = cJSON_GetObjectItem(page_obj, "buttons");
-        if (!cJSON_IsArray(btns_arr)) {
-            ESP_LOGW(TAG, "Page %d has no buttons array", pi);
-            continue;
-        }
-
-        int btn_count = cJSON_GetArraySize(btns_arr);
-        if (btn_count <= 0) continue;
-
-        page->buttons = calloc((size_t)btn_count, sizeof(btn_cfg_t));
-        if (!page->buttons) {
-            ESP_LOGE(TAG, "OOM allocating buttons for page %d", pi);
+        if (!parse_page(&cfg->pages[pi], cJSON_GetArrayItem(pages_arr, pi), pi)) {
             ui_deck_config_free(cfg);
             cJSON_Delete(root);
             return false;
-        }
-        page->button_count = (uint8_t)btn_count;
-
-        for (int bi = 0; bi < btn_count; bi++) {
-            cJSON *btn_obj = cJSON_GetArrayItem(btns_arr, bi);
-            btn_cfg_t *btn = &page->buttons[bi];
-
-            cJSON *label = cJSON_GetObjectItem(btn_obj, "label");
-            if (cJSON_IsString(label) && label->valuestring)
-                snprintf(btn->label, UI_DECK_CONFIG_LABEL_LEN, "%s", label->valuestring);
-            else
-                snprintf(btn->label, UI_DECK_CONFIG_LABEL_LEN, "%d", bi + 1);
-
-            cJSON *icon = cJSON_GetObjectItem(btn_obj, "icon");
-            if (cJSON_IsString(icon) && icon->valuestring)
-                snprintf(btn->icon, UI_DECK_CONFIG_ICON_LEN, "%s", icon->valuestring);
-
-            btn->action = build_action_json(btn_obj, &btn->action_len);
         }
     }
 
     cJSON_Delete(root);
     ESP_LOGI(TAG, "Loaded %d page(s)", cfg->page_count);
+    return true;
+}
+
+bool ui_deck_config_load_page_json(deck_cfg_t *cfg, const cJSON *page_obj)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    if (!cJSON_IsObject(page_obj)) return false;
+
+    cfg->pages = calloc(1, sizeof(page_cfg_t));
+    if (!cfg->pages) return false;
+    cfg->page_count = 1;
+    if (!parse_page(&cfg->pages[0], page_obj, 0)) {
+        ui_deck_config_free(cfg);
+        return false;
+    }
     return true;
 }
 

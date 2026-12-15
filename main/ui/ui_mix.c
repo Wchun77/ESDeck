@@ -28,24 +28,32 @@
 
 typedef enum {
     MIX_T_DECK = 0,
-    MIX_T_MONITOR,
+    MIX_T_MONITOR,     /* a Monitor data page */
+    MIX_T_CLOCK,       /* Monitor's Clock page */
     MIX_T_MEDIA,
     MIX_T_TOUCHPAD,
 } mix_type_t;
 
 typedef struct {
-    mix_type_t type;
-    char       config[CFG_FNAME_LEN];
-    char       page[MIX_NAME_LEN];        /* Deck / Monitor page name, "@clock"; empty for Media / Touchpad */
-    char       side_icon[MIX_ICON_LEN];   /* resolved: override, else the page's own; empty = text */
-    char       label[MIX_NAME_LEN];       /* text when there's no side icon */
+    mix_type_t   type;
+    const cJSON *obj;                     /* the page's object in mix.json (Deck / Media / Touchpad are built from it) */
+    int          mon_page;                /* Monitor / Clock: page index in mix_cfg_t.mon, 0 = Clock */
+    char         side_icon[MIX_ICON_LEN]; /* empty = text */
+    char         label[MIX_NAME_LEN];     /* text when there's no side icon */
 } mix_entry_t;
 
 typedef struct {
     mix_entry_t               entries[MIX_MAX_PAGES];
     int                       count;
     ui_settings_appearance_t  settings;
+    cJSON                    *root;       /* mix.json, kept while Mix is up */
+    /* Every Monitor page of the Mix in one Monitor config, so switching
+     * between them is just showing another page (no rebuild). The first
+     * Clock page's look is the Clock's. */
+    monitor_cfg_t             mon;
 } mix_cfg_t;
+
+static bool is_mon(mix_type_t t) { return t == MIX_T_MONITOR || t == MIX_T_CLOCK; }
 
 /* -----------------------------------------------------------------------
  * State
@@ -86,74 +94,42 @@ static bool parse_type(const char *s, mix_type_t *out)
     if (!s) return false;
     if (strcmp(s, "deck") == 0)     { *out = MIX_T_DECK;     return true; }
     if (strcmp(s, "monitor") == 0)  { *out = MIX_T_MONITOR;  return true; }
+    if (strcmp(s, "clock") == 0)    { *out = MIX_T_CLOCK;    return true; }
     if (strcmp(s, "media") == 0)    { *out = MIX_T_MEDIA;    return true; }
     if (strcmp(s, "touchpad") == 0) { *out = MIX_T_TOUCHPAD; return true; }
     return false;
 }
 
-static const char *type_dir(mix_type_t t)
+static const char *type_label(mix_type_t t)
 {
     switch (t) {
-    case MIX_T_DECK:    return SD_PATH_CONFIG_DECK;
-    case MIX_T_MONITOR: return SD_PATH_CONFIG_MONITOR;
-    case MIX_T_MEDIA:   return SD_PATH_CONFIG_MEDIA;
-    default:            return SD_PATH_CONFIG_TOUCHPAD;
+    case MIX_T_DECK:    return "Deck";
+    case MIX_T_MONITOR: return "Monitor";
+    case MIX_T_CLOCK:   return "Clock";
+    case MIX_T_MEDIA:   return "Media";
+    default:            return "Touchpad";
     }
 }
 
-/* Checks that the referenced page exists and picks up its side icon /
- * name (unless the Mix entry has its own side icon). Only peeks at the
- * JSON -- the page is built later, when shown. */
-static bool resolve_entry(mix_entry_t *e)
+static void mix_config_free(mix_cfg_t *cfg)
 {
-    char path[CFG_FNAME_LEN + 32];
-    snprintf(path, sizeof(path), "%s/%s", type_dir(e->type), e->config);
-    char *buf = cfg_read_file(path);
-    if (!buf) {
-        ESP_LOGW(TAG, "%s: cannot read, page left out", path);
-        return false;
-    }
-    cJSON *root = cJSON_Parse(buf);
-    free(buf);
-    if (!root) {
-        ESP_LOGW(TAG, "%s: parse error, page left out", path);
-        return false;
-    }
-
-    bool ok = false;
-    char icon[MIX_ICON_LEN] = "";
-
-    if (e->type == MIX_T_MEDIA || e->type == MIX_T_TOUCHPAD) {
-        snprintf(e->label, sizeof(e->label), "%s", e->type == MIX_T_MEDIA ? "Media" : "Touchpad");
-        ok = true;
-    } else if (e->type == MIX_T_MONITOR && strcmp(e->page, UI_MONITOR_PAGE_CLOCK) == 0) {
-        cJSON *clock = cJSON_GetObjectItem(root, "clock");
-        if (cJSON_IsObject(clock)) cfg_str_field(clock, "side_icon", icon, sizeof(icon));
-        snprintf(e->label, sizeof(e->label), "Clock");
-        ok = true;
-    } else {
-        cJSON *pages = cJSON_GetObjectItem(root, "pages");
-        int n = cJSON_IsArray(pages) ? cJSON_GetArraySize(pages) : 0;
-        for (int i = 0; i < n && !ok; i++) {
-            cJSON *p = cJSON_GetArrayItem(pages, i);
-            char name[MIX_NAME_LEN] = "";
-            cfg_str_field(p, "name", name, sizeof(name));
-            if (strcmp(name, e->page) != 0) continue;
-            cfg_str_field(p, "side_icon", icon, sizeof(icon));
-            snprintf(e->label, sizeof(e->label), "%s", name);
-            ok = true;
-        }
-        if (!ok) ESP_LOGW(TAG, "%s: no page \"%s\", left out", path, e->page);
-    }
-    cJSON_Delete(root);
-
-    if (ok && !e->side_icon[0]) snprintf(e->side_icon, sizeof(e->side_icon), "%s", icon);
-    return ok;
+    if (cfg->root) cJSON_Delete(cfg->root);
+    cfg->root  = NULL;
+    cfg->count = 0;
 }
 
+/* mix.json holds every page itself:
+ *   { "settings": { "bg_image", "side_icon" },
+ *     "pages": [ { "type": "deck" | "monitor" | "clock" | "media" | "touchpad",
+ *                  "name", "side_icon", ...that page's own fields } ] }
+ * Deck: "bg_image", "buttons" (same as a Deck config's page). Monitor:
+ * "bg_image", "cells". Clock: the fields of a Monitor config's "clock".
+ * Media / Touchpad: "bg_image". */
 static bool mix_config_load(mix_cfg_t *cfg)
 {
+    mix_config_free(cfg);
     memset(cfg, 0, sizeof(*cfg));
+    ui_monitor_config_defaults(&cfg->mon);
 
     char fname[CFG_FNAME_LEN];
     if (!ui_mix_config_nvs_load(fname, sizeof(fname))) {
@@ -173,6 +149,7 @@ static bool mix_config_load(mix_cfg_t *cfg)
         ESP_LOGE(TAG, "parse error: %s", path);
         return false;
     }
+    cfg->root = root;
 
     cJSON *settings = cJSON_GetObjectItem(root, "settings");
     if (cJSON_IsObject(settings)) {
@@ -180,36 +157,45 @@ static bool mix_config_load(mix_cfg_t *cfg)
         cfg_str_field(settings, "side_icon", cfg->settings.side_icon, sizeof(cfg->settings.side_icon));
     }
 
+    bool has_clock = false;
     cJSON *pages = cJSON_GetObjectItem(root, "pages");
     int n = cJSON_IsArray(pages) ? cJSON_GetArraySize(pages) : 0;
     for (int i = 0; i < n && cfg->count < MIX_MAX_PAGES; i++) {
         cJSON *p = cJSON_GetArrayItem(pages, i);
+        if (!cJSON_IsObject(p)) continue;
         mix_entry_t *e = &cfg->entries[cfg->count];
         memset(e, 0, sizeof(*e));
 
-        char mode[16] = "";
-        cfg_str_field(p, "mode", mode, sizeof(mode));
-        if (!parse_type(mode, &e->type)) {
-            ESP_LOGW(TAG, "page %d: unknown mode \"%s\", left out", i + 1, mode);
+        char type[16] = "";
+        cfg_str_field(p, "type", type, sizeof(type));
+        if (!parse_type(type, &e->type)) {
+            ESP_LOGW(TAG, "page %d: unknown type \"%s\", left out", i + 1, type);
             continue;
         }
-        cfg_str_field(p, "config",    e->config,    sizeof(e->config));
-        cfg_str_field(p, "page",      e->page,      sizeof(e->page));
+        e->obj = p;
         cfg_str_field(p, "side_icon", e->side_icon, sizeof(e->side_icon));
-        if (!e->config[0]) {
-            ESP_LOGW(TAG, "page %d: no config, left out", i + 1);
-            continue;
+        cfg_str_field(p, "name",      e->label,     sizeof(e->label));
+        if (!e->label[0]) snprintf(e->label, sizeof(e->label), "%s", type_label(e->type));
+
+        if (e->type == MIX_T_CLOCK) {
+            if (!has_clock) ui_monitor_config_parse_clock(&cfg->mon.clock, p);
+            else ESP_LOGW(TAG, "page %d: second Clock, shown with the first one's look", i + 1);
+            has_clock   = true;
+            e->mon_page = 0;
+        } else if (e->type == MIX_T_MONITOR) {
+            if (cfg->mon.page_count >= MON_PAGE_CAP) {
+                ESP_LOGW(TAG, "page %d: more than %d Monitor pages, left out", i + 1, MON_PAGE_CAP);
+                continue;
+            }
+            ui_monitor_config_parse_page(&cfg->mon.pages[cfg->mon.page_count], p, cfg->mon.page_count);
+            cfg->mon.page_count++;
+            e->mon_page = cfg->mon.page_count;
         }
-        if ((e->type == MIX_T_DECK || e->type == MIX_T_MONITOR) && !e->page[0]) {
-            ESP_LOGW(TAG, "page %d: no page name, left out", i + 1);
-            continue;
-        }
-        if (resolve_entry(e)) cfg->count++;
+        cfg->count++;
     }
     if (n > MIX_MAX_PAGES)
         ESP_LOGW(TAG, "%d pages, only the first %d are used", n, MIX_MAX_PAGES);
 
-    cJSON_Delete(root);
     ESP_LOGI(TAG, "loaded %s: %d page(s)", path, cfg->count);
     return true;
 }
@@ -295,7 +281,8 @@ static void teardown_built(void)
     if (s_built < 0) return;
     switch (s_cfg.entries[s_built].type) {
     case MIX_T_DECK:     ui_deck_embed_exit();     break;
-    case MIX_T_MONITOR:  ui_monitor_embed_exit();  break;
+    case MIX_T_MONITOR:
+    case MIX_T_CLOCK:    ui_monitor_embed_exit();  break;
     case MIX_T_MEDIA:    ui_media_embed_exit(); s_media_shown = false; break;
     case MIX_T_TOUCHPAD: ui_touchpad_embed_exit(); break;
     }
@@ -322,12 +309,10 @@ static void show_entry(int idx)
     s_cur = idx;
     highlight(s_cur, true);
 
-    /* Another page of the Monitor config already up: no rebuild. */
-    if (s_built >= 0 && e->type == MIX_T_MONITOR &&
-        s_cfg.entries[s_built].type == MIX_T_MONITOR &&
-        strcmp(s_cfg.entries[s_built].config, e->config) == 0) {
+    /* Monitor already up: just another of its pages, no rebuild. */
+    if (s_built >= 0 && is_mon(e->type) && is_mon(s_cfg.entries[s_built].type)) {
         ui_monitor_reselect_current();   /* in case Settings had it hidden */
-        if (ui_monitor_embed_show(e->page)) {
+        if (ui_monitor_embed_show(e->mon_page)) {
             s_built = idx;
             placeholder_hide();
             return;
@@ -338,14 +323,29 @@ static void show_entry(int idx)
     teardown_built();
 
     bool ok = false;
+    /* static: the Touchpad config is a few hundred bytes */
+    static deck_cfg_t           deck_cfg;
+    static ui_media_config_t    media_cfg;
+    static ui_touchpad_config_t tpad_cfg;
+
     switch (e->type) {
-    case MIX_T_DECK:     ok = ui_deck_embed_enter(e->config, e->page);    break;
-    case MIX_T_MONITOR:  ok = ui_monitor_embed_enter(e->config, e->page); break;
+    case MIX_T_DECK:
+        /* the embed takes over deck_cfg */
+        ok = ui_deck_config_load_page_json(&deck_cfg, e->obj) && ui_deck_embed_enter(&deck_cfg);
+        break;
+    case MIX_T_MONITOR:
+    case MIX_T_CLOCK:
+        ok = ui_monitor_embed_enter(&s_cfg.mon, e->mon_page);
+        break;
     case MIX_T_MEDIA:
-        ok = ui_media_embed_enter(e->config);
+        ui_media_config_load_json(&media_cfg, e->obj);
+        ok = ui_media_embed_enter(&media_cfg);
         s_media_shown = ok;
         break;
-    case MIX_T_TOUCHPAD: ok = ui_touchpad_embed_enter(e->config);         break;
+    case MIX_T_TOUCHPAD:
+        ui_touchpad_config_load_json(&tpad_cfg, e->obj);
+        ok = ui_touchpad_embed_enter(&tpad_cfg);
+        break;
     }
 
     if (ok) {
@@ -360,8 +360,8 @@ static void show_entry(int idx)
     lv_obj_t *ctx = ui_get_context_panel();
     if (ctx) lv_obj_move_foreground(ctx);
 
-    ESP_LOGI(TAG, "page %d (%s %s %s) in %d ms - PSRAM free: %d B", idx + 1,
-             e->config, e->page, ok ? "ok" : "FAILED",
+    ESP_LOGI(TAG, "page %d (%s %s) in %d ms - PSRAM free: %d B", idx + 1,
+             e->label, ok ? "ok" : "FAILED",
              (int)((esp_timer_get_time() - t0) / 1000),
              heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
@@ -463,7 +463,7 @@ void ui_mix_enter(lv_obj_t *sidebar)
 
     bool has_monitor = false;
     for (int i = 0; i < s_cfg.count; i++)
-        if (s_cfg.entries[i].type == MIX_T_MONITOR) has_monitor = true;
+        if (s_cfg.entries[i].type == MIX_T_MONITOR) has_monitor = true;   /* Clock needs no PC data */
     if (has_monitor) {
         s_mon_subscribed = true;
         resubscribe(true, false);
@@ -510,8 +510,10 @@ void ui_mix_exit(void)
     memset(s_sidebar_btns, 0, sizeof(s_sidebar_btns));
     s_cur = s_built = -1;
 
-    /* After every page widget is gone -- nothing references the pool. */
+    /* After every page widget is gone -- nothing references the pool,
+     * and no page object of mix.json is needed anymore. */
     ui_img_pool_free();
+    mix_config_free(&s_cfg);
 
     ESP_LOGI(TAG, "exited mix mode - PSRAM free: %d B",
              heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
@@ -524,7 +526,8 @@ void ui_mix_deselect_current(void)
     if (s_built < 0) return;
     switch (s_cfg.entries[s_built].type) {
     case MIX_T_DECK:     ui_deck_deselect_current();     break;
-    case MIX_T_MONITOR:  ui_monitor_deselect_current();  break;
+    case MIX_T_MONITOR:
+    case MIX_T_CLOCK:    ui_monitor_deselect_current();  break;
     case MIX_T_MEDIA:    ui_media_deselect_current();    break;
     case MIX_T_TOUCHPAD: ui_touchpad_deselect_current(); break;
     }
@@ -539,7 +542,8 @@ void ui_mix_reselect_current(void)
     }
     switch (s_cfg.entries[s_built].type) {
     case MIX_T_DECK:     ui_deck_reselect_current();     break;
-    case MIX_T_MONITOR:  ui_monitor_reselect_current();  break;
+    case MIX_T_MONITOR:
+    case MIX_T_CLOCK:    ui_monitor_reselect_current();  break;
     case MIX_T_MEDIA:    ui_media_reselect_current();    break;
     case MIX_T_TOUCHPAD: ui_touchpad_reselect_current(); break;
     }

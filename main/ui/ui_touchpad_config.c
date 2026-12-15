@@ -14,6 +14,8 @@
 
 #define TAG  "[TPAD_CFG]"
 
+static bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *nvs_fname);
+
 /* -----------------------------------------------------------------------
  * Hotkey "keys" parsing -- same vocabulary as a Deck hotkey action
  * (ESDeckPC's ActionExecutor VkMap), plus a few extra names. Keep in sync
@@ -140,7 +142,7 @@ bool ui_touchpad_config_load(ui_touchpad_config_t *cfg)
     return ui_touchpad_config_load_file(cfg, nvs_fname);
 }
 
-bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *nvs_fname)
+static bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *nvs_fname)
 {
     memset(cfg, 0, sizeof(*cfg));
 
@@ -157,6 +159,16 @@ bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *nvs_fna
         return false;
     }
 
+    ui_touchpad_config_load_json(cfg, root);
+    cJSON_Delete(root);
+    ESP_LOGI(TAG, "loaded: %s bg_image=\"%s\" keyboard_icon=\"%s\" settings.bg_image=\"%s\" settings.side_icon=\"%s\"",
+             path, cfg->bg_image, cfg->keyboard_icon, cfg->settings.bg_image, cfg->settings.side_icon);
+    return true;
+}
+
+void ui_touchpad_config_load_json(ui_touchpad_config_t *cfg, const cJSON *root)
+{
+    memset(cfg, 0, sizeof(*cfg));
     cfg_str_field(root, "bg_image", cfg->bg_image, sizeof(cfg->bg_image));
     cfg_str_field(root, "keyboard_icon", cfg->keyboard_icon, sizeof(cfg->keyboard_icon));
     load_sidebar(root, cfg);
@@ -166,11 +178,6 @@ bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *nvs_fna
         cfg_str_field(settings_obj, "bg_image",  cfg->settings.bg_image,  sizeof(cfg->settings.bg_image));
         cfg_str_field(settings_obj, "side_icon", cfg->settings.side_icon, sizeof(cfg->settings.side_icon));
     }
-
-    cJSON_Delete(root);
-    ESP_LOGI(TAG, "loaded: %s bg_image=\"%s\" keyboard_icon=\"%s\" settings.bg_image=\"%s\" settings.side_icon=\"%s\"",
-             path, cfg->bg_image, cfg->keyboard_icon, cfg->settings.bg_image, cfg->settings.side_icon);
-    return true;
 }
 
 bool ui_touchpad_config_nvs_save(const char *filename)

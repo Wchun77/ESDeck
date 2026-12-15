@@ -6,39 +6,40 @@
 #include "app_config.h"   /* cfg_scan_result_t */
 
 /*
- * Mix mode: one sidebar holding pages taken from the other modes' configs
- * -- a Deck page, a Monitor page (or its Clock), a Media player card, a
- * Touchpad. The pages aren't copied: config/mix/<name>.json only refers to
- * them, and each is built by its own mode's code (ui_*_embed_enter()), so
- * editing a Deck page in the Deck editor shows up in Mix too.
+ * Mix mode: one sidebar of pages of any kind -- Deck pages, Monitor pages
+ * (and the Clock), a Media player card, a Touchpad. config/mix/<name>.json
+ * holds every page itself, it doesn't use the other modes' configs; each
+ * page is still built by its own mode's code (ui_*_embed_enter()).
  *
  *   {
  *     "settings": { "bg_image": "...", "side_icon": "..." },   Settings' look in Mix
  *     "pages": [
- *       { "mode": "deck",     "config": "work.json",   "page": "ShortCut" },
- *       { "mode": "monitor",  "config": "cyber.json",  "page": "@clock" },
- *       { "mode": "monitor",  "config": "cyber.json",  "page": "System" },
- *       { "mode": "media",    "config": "hololive.json" },
- *       { "mode": "touchpad", "config": "nikke.json", "side_icon": "pad.png" }
+ *       { "type": "clock",    "side_icon": "clock.png", "bg_image": "night.jpg", "font_time": "...", ... },
+ *       { "type": "deck",     "name": "Tools", "side_icon": "tools.png", "bg_image": "...", "buttons": [ ... ] },
+ *       { "type": "monitor",  "name": "GPU", "bg_image": "...", "cells": [ "gpu_usage", ... ] },
+ *       { "type": "media",    "side_icon": "music.png", "bg_image": "..." },
+ *       { "type": "touchpad", "side_icon": "pad.png",   "bg_image": "..." }
  *     ]
  *   }
  *
- * "page" is the page's name in that config (Deck / Monitor; "@clock" =
- * Monitor's Clock page); Media and Touchpad are one page each. "side_icon"
- * is optional: without it the page's own side icon is used (Deck /
- * Monitor), else its name / the mode's name as text. A page that can't be
- * found (file or name gone) is left out, with a log line.
+ * A page's fields are the same as in its own mode's config (a Deck page,
+ * a Monitor page, Monitor's "clock", Media / Touchpad's top level), plus
+ * "type". "side_icon" (under assets/side_icons) is the sidebar button;
+ * without it, "name" / the type's name as text. Images come from the same
+ * assets folders as the other modes'. Only one Clock look per Mix: a
+ * second Clock page shows the first one's.
  *
  * Switching pages doesn't go through a mode switch (no switching screen):
  * the old page is torn down and the new one built, with images cached in
- * one shared pool for the whole time Mix is up. Two pages of the same
- * Monitor config switch without a rebuild. The mode's own sidebar
- * features (Media's level bar, Touchpad's keyboard button / hotkeys /
- * wheel) aren't there in Mix. Canvas pages can't be mixed in.
+ * one shared pool for the whole time Mix is up. Monitor pages (Clock
+ * included) switch between each other without a rebuild. The mode's own
+ * sidebar features (Media's level bar, Touchpad's keyboard button /
+ * hotkeys / wheel) aren't there in Mix. Canvas pages can't be mixed in.
  *
- * While Mix is up and has a Monitor page, the PC is kept subscribed to
- * Monitor data the whole time (re-subscribing on every page switch would
- * restart its sensor reader); Media subscribes while its page is shown.
+ * While Mix is up and has a Monitor data page, the PC is kept subscribed
+ * to Monitor data the whole time (re-subscribing on every page switch
+ * would restart its sensor reader); Media subscribes while its page is
+ * shown.
  */
 
 #define MIX_MAX_PAGES 16
