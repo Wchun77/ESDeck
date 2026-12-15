@@ -1024,6 +1024,8 @@ void usb_hid_set_mode_set_cb(usb_hid_mode_set_cb_t cb) { s_mode_set_cb = cb; }
 
 static usb_hid_name_set_cb_t s_name_set_cb = NULL;
 static usb_hid_identify_cb_t s_identify_cb = NULL;
+static usb_hid_name_get_cb_t s_name_get_cb = NULL;
+void usb_hid_set_name_get_cb(usb_hid_name_get_cb_t cb) { s_name_get_cb = cb; }
 void usb_hid_set_identity_cbs(usb_hid_name_set_cb_t name_cb, usb_hid_identify_cb_t identify_cb)
 {
     s_name_set_cb = name_cb;
@@ -1853,10 +1855,12 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
         if (s_cfg_select_cb) s_cfg_select_cb(buffer[1], name);
     }
     else if (cmd == HID_SYS_CMD_NAME_GET) {
-        /* Answered right here: dev_info's name is safe to read from any
-         * task, nothing to hop for. Endpoint busy = no reply, the PC asks
-         * again. */
-        usb_hid_send_dev_name(HID_DEV_ST_OK);
+        /* Answered right here when the endpoint is free (dev_info's name
+         * is safe to read from any task). Busy -- typically the mode reply
+         * to the query the PC sends just before -- hand it to the UI side,
+         * which retries for a while instead of dropping it. */
+        if (!usb_hid_send_dev_name(HID_DEV_ST_OK) && s_name_get_cb)
+            s_name_get_cb();
     }
     else if (cmd == HID_SYS_CMD_NAME_SET && bufsize >= 2) {
         char name[HID_DEV_NAME_FIELD + 1];

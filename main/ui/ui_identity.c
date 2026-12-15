@@ -87,9 +87,10 @@ void ui_identity_show(void)
 }
 
 /* -----------------------------------------------------------------------
- * Rename reply -- the vendor IN endpoint may be busy for a moment (Monitor
- * / Canvas traffic), retry a few times on a short timer instead of
- * blocking the LVGL thread. Only the latest status matters.
+ * Name reply (rename, or a name query that found the endpoint busy) -- the
+ * vendor IN endpoint may be busy for a moment (mode reply, Monitor / Canvas
+ * traffic), retry a few times on a short timer instead of blocking the LVGL
+ * thread. Only the latest status matters.
  * ----------------------------------------------------------------------- */
 static lv_timer_t *s_reply_timer = NULL;
 static uint8_t     s_reply_status = HID_DEV_ST_OK;
@@ -132,6 +133,17 @@ static void on_pc_name_set(const char *name)
     if (lv_async_call(name_set_async, copy) != LV_RES_OK) free(copy);
 }
 
+static void name_get_async(void *arg)
+{
+    (void)arg;
+    send_reply(HID_DEV_ST_OK);
+}
+
+static void on_pc_name_get(void)
+{
+    lv_async_call(name_get_async, NULL);
+}
+
 static void identify_async(void *arg)
 {
     (void)arg;
@@ -146,4 +158,5 @@ static void on_pc_identify(void)
 void ui_identity_init(void)
 {
     usb_hid_set_identity_cbs(on_pc_name_set, on_pc_identify);
+    usb_hid_set_name_get_cb(on_pc_name_get);
 }

@@ -464,6 +464,11 @@ void usb_hid_set_cfg_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_t 
 typedef void (*usb_hid_name_set_cb_t)(const char *name);
 typedef void (*usb_hid_identify_cb_t)(void);
 void usb_hid_set_identity_cbs(usb_hid_name_set_cb_t name_cb, usb_hid_identify_cb_t identify_cb);
+/* CMD_NAME_GET whose reply couldn't go out right away (vendor IN endpoint
+ * busy, e.g. the mode reply sent just before): called from the TinyUSB
+ * task so the reply can be retried from the LVGL thread. */
+typedef void (*usb_hid_name_get_cb_t)(void);
+void usb_hid_set_name_get_cb(usb_hid_name_get_cb_t cb);
 /* One HID_DEV_PAGE report with the current name and serial. false if the
  * endpoint is busy or HID is off. */
 bool usb_hid_send_dev_name(uint8_t status);
