@@ -60,8 +60,8 @@ ui_mode_t ui_settings_boot_mode(void);
 /* Whether a mode can be entered right now. Deck and Monitor live on the SD
  * card (configs, icons, fonts); Media, Touchpad and Canvas run without one
  * (Canvas gets everything from ESDeckPC). The SD card is only mounted at
- * boot, so this doesn't change until a restart. Unavailable modes are
- * grayed out in Settings > Mode and the gear's long-press picker, ignored
+ * boot, so this doesn't change until a restart (insert the card, then
+ * restart). Unavailable modes are grayed out in Settings > Mode and the gear's long-press picker, ignored
  * when ESDeckPC asks for them, and a boot mode that's unavailable starts
  * Canvas instead (the Boot Mode setting itself is kept). */
 bool ui_settings_mode_available(ui_mode_t mode);

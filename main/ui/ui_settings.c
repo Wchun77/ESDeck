@@ -220,9 +220,6 @@ uint16_t ui_settings_avail_mask(void)
     return mask;
 }
 
-/* Note shown next to grayed-out SD-only rows / picker options. The card is
- * only mounted at boot, hence the restart hint. */
-#define SD_NEEDED_NOTE "(needs SD card, restart after inserting)"
 
 int ui_settings_get_boot_mode_choice(void)
 {
@@ -1132,11 +1129,11 @@ static const setting_node_t s_bluetooth_menu[] = {
  * "switch to the mode you're already in". */
 static const setting_node_t s_mode_menu[] = {
     { "Storage Mode", SETTING_ACTION, SETMASK_ALL,                       item_msc_cb,             NULL, 0,
-      .enabled_cb = ui_settings_storage_available, .disabled_note = SD_NEEDED_NOTE },
+      .enabled_cb = ui_settings_storage_available },
     { "Deck Mode",     SETTING_ACTION, SETMASK_ALL & ~SETMASK_DECK,     item_mode_to_deck_cb,     NULL, 0,
-      .enabled_cb = fs_sd_status, .disabled_note = SD_NEEDED_NOTE },
+      .enabled_cb = fs_sd_status },
     { "Monitor Mode",  SETTING_ACTION, SETMASK_ALL & ~SETMASK_MONITOR,  item_mode_to_monitor_cb,  NULL, 0,
-      .enabled_cb = fs_sd_status, .disabled_note = SD_NEEDED_NOTE },
+      .enabled_cb = fs_sd_status },
     { "Media Mode",    SETTING_ACTION, SETMASK_ALL & ~SETMASK_MEDIA,    item_mode_to_media_cb,    NULL, 0 },
     { "Touchpad Mode", SETTING_ACTION, SETMASK_ALL & ~SETMASK_TOUCHPAD, item_mode_to_touchpad_cb, NULL, 0 },
     { "Canvas Mode",   SETTING_ACTION, SETMASK_ALL & ~SETMASK_CANVAS,   item_mode_to_canvas_cb,   NULL, 0 },
@@ -1303,7 +1300,6 @@ static void choice_open(const setting_node_t *node)
             /* Grayed out and inert (e.g. Deck in the mode picker without an
              * SD card). The click still has to be eaten here, or it would
              * bubble to the popup root and close it. */
-            lv_label_set_text_fmt(lbl, "%s  (needs SD card)", names[i]);
             lv_obj_set_style_text_color(lbl, lv_color_hex(0x666666), 0);
             lv_obj_set_style_bg_color(item, lv_color_hex(0x2a2a2a), LV_STATE_PRESSED);
             lv_obj_remove_event_cb(item, choice_pick_cb);
