@@ -506,6 +506,15 @@ void usb_hid_media_seek(uint32_t position_ms);
  * layering dependency, so the caller passes the raw enum value). */
 void usb_hid_reply_mode(uint8_t mode);
 
+/* Mode reply ([0] 0xFF, [1] HID_MON_BTN_MODE_*) also carries what can be
+ * used right now, [2..3] = uint16 LE bitmask:
+ *   bit 0..7  UI modes, bit n = mode n (0 Deck .. 4 Canvas; room for more)
+ *   bit 8..15 other features: HID_AVAIL_STORAGE = Storage Mode
+ * 0 = not reported (older firmware) -- the PC treats everything as usable.
+ * Filled in from the callback below (usb_hid.c doesn't know ui_mode_t). */
+#define HID_AVAIL_STORAGE   (1u << 8)
+void usb_hid_set_avail_query_cb(uint16_t (*cb)(void));
+
 /* Register callback invoked when PC sends monitor data (OUT report).
  * Pass NULL to unregister. Called from the TinyUSB task context. */
 void usb_hid_set_monitor_cb(void (*cb)(uint8_t cpu_usage, uint8_t cpu_temp,

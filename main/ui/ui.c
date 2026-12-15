@@ -192,6 +192,7 @@ static void cjk_font_preload_task(void *arg)
 void my_ui_init(ui_mode_t mode)
 {
     usb_hid_set_mode_query_cb(mode_query_cb);
+    usb_hid_set_avail_query_cb(ui_settings_avail_mask);   /* rides along with every mode reply */
 
     /* Registered once here, not per UI mode -- the PC may send CMD_TIME
      * while any mode is active, and the clock keeps ticking on its own

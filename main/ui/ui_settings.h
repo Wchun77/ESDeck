@@ -69,6 +69,9 @@ bool ui_settings_mode_available(ui_mode_t mode);
 /* Storage Mode needs the SD card too (it's what gets exposed as a drive). */
 bool ui_settings_storage_available(void);
 
+/* The above as the HID mode reply's bitmask (see usb_hid_set_avail_query_cb). */
+uint16_t ui_settings_avail_mask(void);
+
 /* Mode picker popup (Deck / Monitor / Media / Touchpad / Canvas) -- opened by a
  * long press on the sidebar gear, switches mode on pick. */
 void ui_settings_mode_picker_open(void);

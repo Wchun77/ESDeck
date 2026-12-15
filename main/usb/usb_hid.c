@@ -702,6 +702,9 @@ void usb_hid_set_time_cb(void (*cb)(uint16_t, uint8_t, uint8_t,
     s_time_cb = cb;
 }
 
+static uint16_t (*s_avail_query_cb)(void) = NULL;
+void usb_hid_set_avail_query_cb(uint16_t (*cb)(void)) { s_avail_query_cb = cb; }
+
 void usb_hid_set_mode_query_cb(uint8_t (*cb)(void))
 {
     s_mode_query_cb = cb;
@@ -1185,9 +1188,10 @@ void usb_hid_reply_mode(uint8_t mode)
         default: btn = HID_MON_BTN_MODE_DECK;    name = "deck";    break;
     }
 
-    uint8_t report[8] = { HID_MON_PAGE_CTRL, btn, 0, 0, 0, 0, 0, 0 };
+    uint16_t avail = s_avail_query_cb ? s_avail_query_cb() : 0;
+    uint8_t report[8] = { HID_MON_PAGE_CTRL, btn, (uint8_t)avail, (uint8_t)(avail >> 8), 0, 0, 0, 0 };
     vendor_send(report, sizeof(report));
-    ESP_LOGI(TAG, "mode reply: %s", name);
+    ESP_LOGI(TAG, "mode reply: %s (avail 0x%04X)", name, avail);
 }
 
 void usb_hid_media_subscribe(void)

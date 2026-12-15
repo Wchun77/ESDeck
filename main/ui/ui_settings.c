@@ -211,6 +211,15 @@ bool ui_settings_storage_available(void)
     return fs_sd_status();
 }
 
+uint16_t ui_settings_avail_mask(void)
+{
+    uint16_t mask = 0;
+    for (int m = UI_MODE_DECK; m <= UI_MODE_CANVAS; m++)
+        if (ui_settings_mode_available((ui_mode_t)m)) mask |= (uint16_t)(1u << m);
+    if (ui_settings_storage_available()) mask |= HID_AVAIL_STORAGE;
+    return mask;
+}
+
 /* Note shown next to grayed-out SD-only rows / picker options. The card is
  * only mounted at boot, hence the restart hint. */
 #define SD_NEEDED_NOTE "(needs SD card, restart after inserting)"
