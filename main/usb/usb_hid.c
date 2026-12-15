@@ -13,6 +13,7 @@
 #include "lvgl.h"
 #include "lvgl_port.h"
 #include "ui_toast.h"
+#include "dev_info.h"
 
 static const char *TAG = "USB_HID";
 
@@ -361,7 +362,7 @@ static const char *s_string_desc[] = {
     "\x09\x04",  // 0: Language (English)
     "Hank",      // 1: Manufacturer
     "ESDeck",    // 2: Product name  ← 改這裡
-    "000001",    // 3: Serial number
+    "000000000000",  // 3: Serial number -- replaced by the MAC in usb_hid_driver_install()
 };
 
 /* -----------------------------------------------------------------------
@@ -734,8 +735,19 @@ void usb_hid_set_nowplaying_img_cb(void (*cb)(uint8_t, uint8_t *, uint16_t, uint
 /* -----------------------------------------------------------------------
  * Driver install / activate / deactivate
  * ----------------------------------------------------------------------- */
+const char **usb_hid_get_string_desc(int *count)
+{
+    if (count) *count = (int)(sizeof(s_string_desc) / sizeof(s_string_desc[0]));
+    return s_string_desc;
+}
+
 void usb_hid_driver_install(void)
 {
+    /* Per-device serial (base MAC) instead of a fixed string: Windows keys
+     * device instances on VID + PID + serial, two boards with the same
+     * serial would collide. See dev_info.h. */
+    s_string_desc[3] = dev_info_serial();
+
     const tinyusb_config_t tusb_cfg = {
         .port = TINYUSB_PORT_FULL_SPEED_0,
         .phy = {
@@ -1009,6 +1021,26 @@ void usb_hid_set_storage_cb(usb_hid_storage_cb_t cb) { s_storage_cb = cb; }
 
 static usb_hid_mode_set_cb_t s_mode_set_cb = NULL;
 void usb_hid_set_mode_set_cb(usb_hid_mode_set_cb_t cb) { s_mode_set_cb = cb; }
+
+static usb_hid_name_set_cb_t s_name_set_cb = NULL;
+static usb_hid_identify_cb_t s_identify_cb = NULL;
+void usb_hid_set_identity_cbs(usb_hid_name_set_cb_t name_cb, usb_hid_identify_cb_t identify_cb)
+{
+    s_name_set_cb = name_cb;
+    s_identify_cb = identify_cb;
+}
+
+bool usb_hid_send_dev_name(uint8_t status)
+{
+    if (!s_active || !tud_hid_n_ready(HID_ITF_VENDOR)) return false;
+    uint8_t r[HID_VENDOR_IN_LEN] = { HID_DEV_PAGE, status };
+    char name[HID_DEV_NAME_FIELD];
+    dev_info_get_name(name, sizeof(name));
+    memcpy(r + HID_DEV_NAME_OFS, name, strnlen(name, HID_DEV_NAME_FIELD - 1));
+    const char *serial = dev_info_serial();
+    memcpy(r + HID_DEV_SERIAL_OFS, serial, strnlen(serial, HID_DEV_SERIAL_FIELD - 1));
+    return vendor_send(r, sizeof(r));
+}
 
 static usb_hid_cfg_list_cb_t   s_cfg_list_cb   = NULL;
 static usb_hid_cfg_select_cb_t s_cfg_select_cb = NULL;
@@ -1734,7 +1766,8 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
      * images to redraw (and decode) behind the update screen. */
     if (s_ota_active &&
         cmd != HID_OTA_CMD_DATA && cmd != HID_OTA_CMD_BEGIN && cmd != HID_OTA_CMD_ABORT &&
-        cmd != HID_MON_CMD_TIME && cmd != HID_MON_CMD_QUERY)
+        cmd != HID_MON_CMD_TIME && cmd != HID_MON_CMD_QUERY &&
+        cmd != HID_SYS_CMD_NAME_GET)
         return;
 
     if (cmd == HID_MON_CMD_DATA && bufsize >= 15) {
@@ -1818,6 +1851,24 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
         name[n] = '\0';
         ESP_LOGI(TAG, "PC requested config %s (mode %u)", name, buffer[1]);
         if (s_cfg_select_cb) s_cfg_select_cb(buffer[1], name);
+    }
+    else if (cmd == HID_SYS_CMD_NAME_GET) {
+        /* Answered right here: dev_info's name is safe to read from any
+         * task, nothing to hop for. Endpoint busy = no reply, the PC asks
+         * again. */
+        usb_hid_send_dev_name(HID_DEV_ST_OK);
+    }
+    else if (cmd == HID_SYS_CMD_NAME_SET && bufsize >= 2) {
+        char name[HID_DEV_NAME_FIELD + 1];
+        size_t n = bufsize - 1;
+        if (n > sizeof(name) - 1) n = sizeof(name) - 1;
+        memcpy(name, buffer + 1, n);
+        name[n] = '\0';
+        ESP_LOGI(TAG, "PC requested name %s", name);
+        if (s_name_set_cb) s_name_set_cb(name);
+    }
+    else if (cmd == HID_SYS_CMD_IDENTIFY) {
+        if (s_identify_cb) s_identify_cb();
     }
     else if (cmd == HID_MEDIA_CMD_NOWPLAYING_IMG_END && bufsize >= 3) {
         uint8_t generation = buffer[1];

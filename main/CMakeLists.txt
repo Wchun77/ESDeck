@@ -10,6 +10,7 @@ file(GLOB_RECURSE anim_srcs     "anim/*.c")
 file(GLOB_RECURSE nvs_manager   "nvs_manager/*.c")
 file(GLOB_RECURSE ota_manager   "ota_manager/*.c")
 file(GLOB_RECURSE dump_manager  "dump_manager/*.c")
+file(GLOB_RECURSE dev_info      "dev_info/*.c")
 
 # ============================================================
 #   Component sources
@@ -30,6 +31,7 @@ set(COMPONENT_SRCS
     ${nvs_manager}
     ${ota_manager}
     ${dump_manager}
+    ${dev_info}
 )
 
 # ============================================================
@@ -46,6 +48,7 @@ set(COMPONENT_ADD_INCLUDEDIRS
     "nvs_manager"
     "ota_manager"
     "dump_manager"
+    "dev_info"
 )
 
 # ============================================================

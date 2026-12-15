@@ -10,6 +10,7 @@
 #include "boot_anim.h"
 #include "lvgl_port.h"   /* lvgl_port_wait_render_idle() */
 #include "nvs_manager/nvs_manager.h"
+#include "dev_info/dev_info.h"
 #include "dump_manager/dump_manager.h"
 #include "sys_log.h"
 #include "app_config.h"
@@ -36,6 +37,7 @@ void app_main(void)
     /* NVS 要在 LCD 之前：畫面旋轉（0 / 180）存在 NVS，建立 RGB 面板時就要
      * 知道（轉 180 需要第三個 frame buffer），見 lvgl_port.h。 */
     nvs_manager_init();
+    dev_info_init();   /* serial (MAC) + name -- before usb_manager_init() */
     waveshare_esp32_s3_rgb_lcd_init();   /* CH422G 在這裡初始化，EXIO4 拉高 */
 
     /* esp_new_jpeg 解碼器第一次初始化有明顯耗時(實測約1秒),提早在背景

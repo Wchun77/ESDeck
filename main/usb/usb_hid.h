@@ -92,6 +92,31 @@
 #define HID_CFG_F_ACTIVE         0x01   /* the mode's config in use */
 #define HID_CFG_NAME_MAX         58     /* name bytes incl. NUL in the IN report */
 
+/* Device identity (several ESDecks on one PC, see dev_info.h).
+ *   CMD_NAME_GET : no payload -- answered with one HID_DEV_PAGE IN report
+ *   CMD_NAME_SET : [1..] new name, NUL-terminated (ASCII, <= 16 chars) --
+ *                  stored in NVS, answered with HID_DEV_PAGE (status says
+ *                  whether it was taken; the name field is the one now in
+ *                  use either way)
+ *   CMD_IDENTIFY : no payload -- the device shows its name full screen for
+ *                  a couple of seconds, so you can tell which one is which
+ *
+ * ESP -> PC (IN report, page HID_DEV_PAGE): [1] status (HID_DEV_ST_*),
+ * [2..18] name, NUL-terminated, [19..31] serial (12 hex digits), NUL-
+ * terminated -- same string as the USB serial number.
+ * Older firmware ignores these commands (no reply): the PC falls back to
+ * the USB serial number alone. */
+#define HID_SYS_CMD_NAME_GET     0x12
+#define HID_SYS_CMD_NAME_SET     0x13
+#define HID_SYS_CMD_IDENTIFY     0x14
+#define HID_DEV_PAGE             0xF7
+#define HID_DEV_ST_OK            0x00
+#define HID_DEV_ST_REJECTED      0x01   /* invalid name / NVS write failed */
+#define HID_DEV_NAME_OFS         2
+#define HID_DEV_NAME_FIELD       17     /* DEV_NAME_MAX + NUL */
+#define HID_DEV_SERIAL_OFS       19
+#define HID_DEV_SERIAL_FIELD     13     /* DEV_SERIAL_LEN + NUL */
+
 /* Monitor OUT report command bytes (PC -> ESP) */
 #define HID_MON_CMD_DATA         0x03
 #define HID_MON_CMD_TIME         0x04
@@ -431,6 +456,17 @@ void usb_hid_set_mode_set_cb(usb_hid_mode_set_cb_t cb);
 typedef void (*usb_hid_cfg_list_cb_t)(uint8_t seq);
 typedef void (*usb_hid_cfg_select_cb_t)(uint8_t mode, const char *name);
 void usb_hid_set_cfg_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_t select_cb);
+/* PC renamed the device / asked it to identify itself (HID_SYS_CMD_NAME_SET
+ * / _IDENTIFY). Called from the TinyUSB task -- hop to the LVGL thread
+ * (the name has to be written to NVS, and the UI redrawn). name is a
+ * NUL-terminated copy, valid during the call. CMD_NAME_GET is answered by
+ * usb_hid.c itself. */
+typedef void (*usb_hid_name_set_cb_t)(const char *name);
+typedef void (*usb_hid_identify_cb_t)(void);
+void usb_hid_set_identity_cbs(usb_hid_name_set_cb_t name_cb, usb_hid_identify_cb_t identify_cb);
+/* One HID_DEV_PAGE report with the current name and serial. false if the
+ * endpoint is busy or HID is off. */
+bool usb_hid_send_dev_name(uint8_t status);
 /* One config-list entry (HID_CFG_PAGE). false if the endpoint is busy or
  * HID is off -- the caller retries on its next tick. */
 bool usb_hid_send_cfg_entry(uint8_t seq, uint8_t mode, uint8_t index, uint8_t total,
@@ -517,4 +553,8 @@ void usb_hid_set_nowplaying_img_cb(void (*cb)(uint8_t kind, uint8_t *rgb565_data
                                               uint16_t w, uint16_t h));
 
 const tusb_desc_device_t *usb_hid_get_device_desc(void);
+/* The string descriptors (language, manufacturer, product, serial) --
+ * shared with the MSC descriptor set so Storage Mode reports the same
+ * per-device serial. Valid after usb_hid_driver_install(). */
+const char **usb_hid_get_string_desc(int *count);
 const uint8_t            *usb_hid_get_config_desc(void);

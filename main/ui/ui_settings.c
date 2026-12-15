@@ -24,6 +24,7 @@
 #include "esp_heap_caps.h"
 #include "app_config.h"
 #include "nvs_manager/nvs_manager.h"
+#include "dev_info/dev_info.h"
 #include "lvgl_port.h"   /* screen rotation */
 #include "esp_system.h"  /* esp_restart() */
 #include <dirent.h>
@@ -588,8 +589,8 @@ static void info_dismiss_cb(lv_event_t *e)
 }
 
 /* -----------------------------------------------------------------------
- * Hidden log viewer entry point -- press and hold the "ESDeck"/project
- * name label in the Info dialog for 5 seconds to open ui_log_view.c.
+ * Hidden log viewer entry point -- press and hold the title (device
+ * name) label in the Info dialog for 5 seconds to open ui_log_view.c.
  * Deliberately not a normal LV_EVENT_LONG_PRESSED (that's a global
  * indev setting, shared by every clickable widget in the app, and its
  * default threshold is much shorter than the 5s wanted here) -- instead
@@ -654,8 +655,12 @@ static void item_info_cb(lv_event_t *e)
     lv_obj_set_style_pad_row(box, 16, 0);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
 
+    /* Title = this device's name (see dev_info.h) -- every unit is an
+     * ESDeck, the project name told nothing apart. */
+    char dev_name[DEV_NAME_MAX + 1];
+    dev_info_get_name(dev_name, sizeof(dev_name));
     lv_obj_t *name_lbl = lv_label_create(box);
-    lv_label_set_text(name_lbl, ok ? desc.project_name : "ESDeck");
+    lv_label_set_text(name_lbl, dev_name);
     lv_obj_set_style_text_color(name_lbl, lv_color_hex(0xffffff), 0);
     lv_obj_set_style_text_font(name_lbl, &lv_font_montserrat_24, 0);
 
@@ -689,6 +694,11 @@ static void item_info_cb(lv_event_t *e)
         lv_obj_set_style_text_color(built_lbl, lv_color_hex(0x888888), 0);
         lv_obj_set_style_text_font(built_lbl, &lv_font_montserrat_16, 0);
     }
+
+    lv_obj_t *serial_lbl = lv_label_create(box);
+    lv_label_set_text_fmt(serial_lbl, "S/N %s", dev_info_serial());
+    lv_obj_set_style_text_color(serial_lbl, lv_color_hex(0x888888), 0);
+    lv_obj_set_style_text_font(serial_lbl, &lv_font_montserrat_16, 0);
 }
 
 /* -----------------------------------------------------------------------
