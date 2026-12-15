@@ -39,6 +39,18 @@
  * sidebar is the shared static sidebar strip from ui_build_static(). */
 void ui_monitor_enter(lv_obj_t *sidebar);
 
+/* Mix mode: config/monitor/<cfg_file> in the content area, showing page
+ * (UI_MONITOR_PAGE_CLOCK or a data page's name) -- no sidebar buttons,
+ * no PC subscribe (Mix keeps that), Settings' look and the image pool
+ * stay Mix's (pool already reserved). false (nothing left built) if the
+ * page isn't there. ui_monitor_embed_show() switches to another page of
+ * the same config without rebuilding; ui_monitor_embed_exit() tears it
+ * down, leaving the pool alone. */
+#define UI_MONITOR_PAGE_CLOCK "@clock"
+bool ui_monitor_embed_enter(const char *cfg_file, const char *page);
+bool ui_monitor_embed_show(const char *page);
+void ui_monitor_embed_exit(void);
+
 /* Tear down all monitor widgets and stop the update timer. */
 void ui_monitor_exit(void);
 

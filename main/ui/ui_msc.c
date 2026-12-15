@@ -1,5 +1,6 @@
 #include "ui_msc.h"
 #include "ui_canvas.h"
+#include "ui_mix.h"
 #include "usb/usb_manager.h"
 #include "ui_settings.h"
 #include "ui_monitor.h"
@@ -185,6 +186,8 @@ static void msc_begin(void)
         ui_touchpad_exit();
     } else if (mode == UI_MODE_CANVAS) {
         ui_canvas_exit();   /* timers + frame buffers */
+    } else if (mode == UI_MODE_MIX) {
+        ui_mix_exit();      /* whichever page is embedded + its timers */
     }
 
     lv_obj_t *black = lv_obj_create(lv_scr_act());

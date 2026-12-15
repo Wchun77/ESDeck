@@ -60,6 +60,10 @@ typedef struct {
  * as "no config", not an error. */
 bool ui_touchpad_config_load(ui_touchpad_config_t *cfg);
 
+/* Same, but a given file under config/touchpad instead of the NVS
+ * selection (Mix mode references configs by name). */
+bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *fname);
+
 bool ui_touchpad_config_nvs_save(const char *filename);
 bool ui_touchpad_config_nvs_load(char *out, size_t out_size);
 

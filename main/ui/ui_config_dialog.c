@@ -4,6 +4,7 @@
 #include "ui_media_config.h"
 #include "ui_touchpad_config.h"
 #include "ui_canvas.h"
+#include "ui_mix.h"
 #include "ui_settings.h"
 #include "ui_deck.h"
 #include "ui.h"
@@ -56,6 +57,7 @@ typedef enum {
     CFG_DIALOG_MEDIA,
     CFG_DIALOG_TOUCHPAD,
     CFG_DIALOG_CANVAS,
+    CFG_DIALOG_MIX,
 } cfg_dialog_mode_t;
 
 static cfg_dialog_mode_t s_dialog_mode = CFG_DIALOG_DECK;
@@ -145,6 +147,16 @@ static void apply_config(cfg_dialog_mode_t mode, const char *fname)
          * up until the new config's first page is here. */
         ui_canvas_select_config(fname);
         dialog_close();
+        return;
+    }
+
+    if (mode == CFG_DIALOG_MIX) {
+        if (!ui_mix_config_nvs_save(fname)) {
+            ESP_LOGE("CFG_DLG", "Failed to save mix config to NVS");
+            return;
+        }
+        dialog_close();
+        ui_settings_mix_reload();
         return;
     }
 
@@ -350,6 +362,8 @@ static void load_active(cfg_dialog_mode_t mode, char *out, size_t out_size)
         ui_media_config_nvs_load(out, out_size);
     else if (mode == CFG_DIALOG_TOUCHPAD)
         ui_touchpad_config_nvs_load(out, out_size);
+    else if (mode == CFG_DIALOG_MIX)
+        ui_mix_config_nvs_load(out, out_size);
     else
         ui_deck_config_nvs_load(out, out_size);
 }
@@ -361,6 +375,7 @@ static cfg_scan_result_t scan_mode(cfg_dialog_mode_t mode)
     case CFG_DIALOG_MONITOR:  return ui_monitor_config_scan();
     case CFG_DIALOG_MEDIA:    return ui_media_config_scan();
     case CFG_DIALOG_TOUCHPAD: return ui_touchpad_config_scan();
+    case CFG_DIALOG_MIX:      return ui_mix_config_scan();
     default:                  return ui_deck_config_scan();
     }
 }
@@ -394,6 +409,10 @@ static void dialog_show_internal(cfg_dialog_mode_t mode)
     case CFG_DIALOG_TOUCHPAD:
         s_scan  = ui_touchpad_config_scan();
         cfg_dir = SD_PATH_CONFIG_TOUCHPAD;
+        break;
+    case CFG_DIALOG_MIX:
+        s_scan  = ui_mix_config_scan();
+        cfg_dir = SD_PATH_CONFIG_MIX;
         break;
     default:
         s_scan = ui_deck_config_scan();
@@ -489,6 +508,7 @@ static void dialog_show_internal(cfg_dialog_mode_t mode)
     else if (s_dialog_mode == CFG_DIALOG_MEDIA) title_text = "Select Media Config";
     else if (s_dialog_mode == CFG_DIALOG_TOUCHPAD) title_text = "Select Touchpad Config";
     else if (s_dialog_mode == CFG_DIALOG_CANVAS) title_text = "Select Canvas Config";
+    else if (s_dialog_mode == CFG_DIALOG_MIX) title_text = "Select Mix Config";
     lv_label_set_text(title_lbl, title_text);
     lv_obj_set_style_text_font(title_lbl, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(title_lbl, lv_color_hex(0xffffff), 0);
@@ -651,6 +671,11 @@ void ui_canvas_config_dialog_show(void)
     dialog_show_internal(CFG_DIALOG_CANVAS);
 }
 
+void ui_mix_config_dialog_show(void)
+{
+    dialog_show_internal(CFG_DIALOG_MIX);
+}
+
 /* -----------------------------------------------------------------------
  * ESDeckPC's Device > Config menu (HID_SYS_CMD_CFG_*). LVGL thread only.
  * The list goes out one IN report per timer tick (the endpoint takes one
@@ -677,6 +702,7 @@ static cfg_dialog_mode_t dialog_mode_of(ui_mode_t m)
     case UI_MODE_MEDIA:    return CFG_DIALOG_MEDIA;
     case UI_MODE_TOUCHPAD: return CFG_DIALOG_TOUCHPAD;
     case UI_MODE_CANVAS:   return CFG_DIALOG_CANVAS;
+    case UI_MODE_MIX:      return CFG_DIALOG_MIX;
     default:               return CFG_DIALOG_DECK;
     }
 }

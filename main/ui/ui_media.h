@@ -48,6 +48,14 @@
  * sidebar is the shared static sidebar strip from ui_build_static(). */
 void ui_media_enter(lv_obj_t *sidebar);
 
+/* Mix mode: the player card of config/media/<cfg_file> in the content
+ * area, without the sidebar level bar; Settings' look stays Mix's, the bg
+ * comes from Mix's image pool. Still subscribes to the PC's Now Playing
+ * itself (the PC resends the current cover on subscribe).
+ * ui_media_embed_exit() tears it down. */
+bool ui_media_embed_enter(const char *cfg_file);
+void ui_media_embed_exit(void);
+
 /* Tear down all media widgets and stop the update timer. */
 void ui_media_exit(void);
 

@@ -8,6 +8,7 @@ typedef enum {
     UI_MODE_MEDIA    = 2,
     UI_MODE_TOUCHPAD = 3,
     UI_MODE_CANVAS   = 4,   /* pages rendered by ESDeckPC, see ui_canvas.h */
+    UI_MODE_MIX      = 5,   /* pages picked from the other modes' configs, see ui_mix.h */
 } ui_mode_t;
 
 /* Settings page appearance -- bg_image + side_icon, same filename-only
@@ -80,7 +81,7 @@ void ui_settings_mode_picker_open(void);
  * right before it enters the boot mode. */
 void ui_settings_init_mode(ui_mode_t mode);
 
-#define UI_BOOT_MODE_CHOICES 6   /* Auto + the five modes */
+#define UI_BOOT_MODE_CHOICES 7   /* Auto + the six modes */
 const char *const *ui_settings_boot_mode_names(void);
 int  ui_settings_get_boot_mode_choice(void);
 void ui_settings_set_boot_mode_choice(int idx);
@@ -101,6 +102,10 @@ void ui_settings_media_reload(void);
 /* Exit and re-enter touchpad mode to apply a new config.
  * Same shape as ui_settings_media_reload(). */
 void ui_settings_touchpad_reload(void);
+
+/* Exit and re-enter mix mode to apply a new config.
+ * Same shape as ui_settings_media_reload(). */
+void ui_settings_mix_reload(void);
 
 /* Update the Settings page's background image and gear sidebar icon to
  * match whichever Deck or Monitor config is currently active. Called by

@@ -28,6 +28,10 @@ typedef struct {
  * should treat that as "no config" rather than surface it as an error. */
 bool ui_media_config_load(ui_media_config_t *cfg);
 
+/* Same, but a given file under config/media instead of the NVS selection
+ * (Mix mode references configs by name). */
+bool ui_media_config_load_file(ui_media_config_t *cfg, const char *fname);
+
 /*
  * Save / load selected media config filename to/from NVS.
  */

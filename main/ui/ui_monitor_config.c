@@ -85,13 +85,18 @@ static mon_cell_id_t parse_cell_id(const char *s)
 }
 void ui_monitor_config_load(monitor_cfg_t *cfg)
 {
-    set_defaults(cfg);
-
     char nvs_fname[CFG_FNAME_LEN];
     if (!ui_monitor_config_nvs_load(nvs_fname, sizeof(nvs_fname))) {
+        set_defaults(cfg);
         ESP_LOGW(TAG, "no NVS config, using defaults");
         return;
     }
+    ui_monitor_config_load_file(cfg, nvs_fname);
+}
+
+void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *nvs_fname)
+{
+    set_defaults(cfg);
 
     char path[CFG_FNAME_LEN + 24];
     snprintf(path, sizeof(path), "%s/%s", UI_MONITOR_PATH, nvs_fname);

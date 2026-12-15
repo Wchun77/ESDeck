@@ -73,6 +73,10 @@ typedef struct {
  */
 bool ui_deck_config_load(deck_cfg_t *cfg);
 
+/* Same, but a given file under UI_DECK_CONFIG_PATH instead of the NVS
+ * selection (Mix mode references configs by name). */
+bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname);
+
 /*
  * Free all heap memory allocated by ui_deck_config_load().
  */

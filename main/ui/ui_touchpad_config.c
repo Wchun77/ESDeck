@@ -131,13 +131,18 @@ static void load_sidebar(const cJSON *root, ui_touchpad_config_t *cfg)
  * ----------------------------------------------------------------------- */
 bool ui_touchpad_config_load(ui_touchpad_config_t *cfg)
 {
-    memset(cfg, 0, sizeof(*cfg));
-
     char nvs_fname[CFG_FNAME_LEN];
     if (!ui_touchpad_config_nvs_load(nvs_fname, sizeof(nvs_fname))) {
+        memset(cfg, 0, sizeof(*cfg));
         ESP_LOGW(TAG, "no NVS config, treating as no config");
         return false;
     }
+    return ui_touchpad_config_load_file(cfg, nvs_fname);
+}
+
+bool ui_touchpad_config_load_file(ui_touchpad_config_t *cfg, const char *nvs_fname)
+{
+    memset(cfg, 0, sizeof(*cfg));
 
     char path[CFG_FNAME_LEN + 24];
     snprintf(path, sizeof(path), "%s/%s", SD_PATH_CONFIG_TOUCHPAD, nvs_fname);

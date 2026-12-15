@@ -104,6 +104,10 @@ typedef struct {
  */
 void ui_monitor_config_load(monitor_cfg_t *cfg);
 
+/* Same, but a given file under config/monitor instead of the NVS
+ * selection (Mix mode references configs by name). */
+void ui_monitor_config_load_file(monitor_cfg_t *cfg, const char *fname);
+
 /*
  * Free any heap memory allocated by ui_monitor_config_load.
  * Currently a no-op (all fields are static arrays), provided for symmetry.

@@ -7,6 +7,7 @@
 #include "ui_media.h"
 #include "ui_touchpad.h"
 #include "ui_canvas.h"
+#include "ui_mix.h"
 #include "ui_keyboard.h"
 #include "ui_img_pool.h"
 #include "ui_log_view.h"
@@ -54,9 +55,10 @@ typedef enum {
     SETMASK_MEDIA    = 1 << 2,
     SETMASK_TOUCHPAD = 1 << 3,
     SETMASK_CANVAS   = 1 << 4,
+    SETMASK_MIX      = 1 << 5,
     SETMASK_BOTH     = SETMASK_DECK | SETMASK_MONITOR,
     SETMASK_ALL      = SETMASK_DECK | SETMASK_MONITOR | SETMASK_MEDIA | SETMASK_TOUCHPAD |
-                       SETMASK_CANVAS,
+                       SETMASK_CANVAS | SETMASK_MIX,
 } setting_mask_t;
 
 typedef enum {
@@ -193,13 +195,14 @@ static void nvs_set_small_int(const char *key, int val)
         ESP_LOGW("SETTINGS", "NVS save failed: %s", key);
 }
 
-static bool valid_mode(int m) { return m >= UI_MODE_DECK && m <= UI_MODE_CANVAS; }
+static bool valid_mode(int m) { return m >= UI_MODE_DECK && m <= UI_MODE_MIX; }
 
 bool ui_settings_mode_available(ui_mode_t mode)
 {
     switch (mode) {
     case UI_MODE_DECK:
     case UI_MODE_MONITOR:
+    case UI_MODE_MIX:
         return fs_sd_status();
     default:
         return valid_mode(mode);
@@ -214,7 +217,7 @@ bool ui_settings_storage_available(void)
 uint16_t ui_settings_avail_mask(void)
 {
     uint16_t mask = 0;
-    for (int m = UI_MODE_DECK; m <= UI_MODE_CANVAS; m++)
+    for (int m = UI_MODE_DECK; m <= UI_MODE_MIX; m++)
         if (ui_settings_mode_available((ui_mode_t)m)) mask |= (uint16_t)(1u << m);
     if (ui_settings_storage_available()) mask |= HID_AVAIL_STORAGE;
     return mask;
@@ -237,7 +240,7 @@ void ui_settings_set_boot_mode_choice(int idx)
 }
 
 static const char *const s_boot_mode_names[UI_BOOT_MODE_CHOICES] = {
-    "Auto (last used)", "Deck", "Monitor", "Media", "Touchpad", "Canvas",
+    "Auto (last used)", "Deck", "Monitor", "Media", "Touchpad", "Canvas", "Mix",
 };
 
 const char *const *ui_settings_boot_mode_names(void) { return s_boot_mode_names; }
@@ -314,6 +317,21 @@ static void enter_media_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(1000));
     lv_async_call(on_enter_media_done, NULL);
+    vTaskDelete(NULL);
+}
+
+static void on_enter_mix_done(void *arg)
+{
+    ui_mix_enter(ui_get_sidebar());
+    ui_hide_switching_screen();
+}
+
+/* Mix builds only its first page here -- same short beat as the other
+ * light modes, the page switches after that don't go through this. */
+static void enter_mix_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    lv_async_call(on_enter_mix_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -410,6 +428,16 @@ void ui_settings_media_reload(void)
     xTaskCreate(enter_media_task, "media_reload", 4096, NULL, 3, NULL);
 }
 
+void ui_settings_mix_reload(void)
+{
+    /* Same shape as ui_settings_media_reload(). */
+    ui_settings_deselect();
+    ui_mix_exit();
+    ui_show_switching_screen("Applying config...");
+    lv_refr_now(NULL);
+    xTaskCreate(enter_mix_task, "mix_reload", 4096, NULL, 3, NULL);
+}
+
 void ui_settings_touchpad_reload(void)
 {
     /* Same shape as ui_settings_media_reload(). */
@@ -452,6 +480,8 @@ static void item_config_cb(lv_event_t *e)
         ui_touchpad_config_dialog_show();
     else if (s_mode == UI_MODE_CANVAS)
         ui_canvas_config_dialog_show();
+    else if (s_mode == UI_MODE_MIX)
+        ui_mix_config_dialog_show();
     else
         ui_deck_config_dialog_show();
 }
@@ -504,6 +534,7 @@ static void switch_to_mode(ui_mode_t target)
     case UI_MODE_MEDIA:    ui_media_exit();    break;
     case UI_MODE_TOUCHPAD: ui_touchpad_exit(); break;
     case UI_MODE_CANVAS:   ui_canvas_exit();   break;
+    case UI_MODE_MIX:      ui_mix_exit();      break;
     }
 
     s_mode = target;
@@ -541,6 +572,12 @@ static void switch_to_mode(ui_mode_t target)
         ui_show_switching_screen("Entering Canvas Mode...");
         lv_refr_now(NULL);
         xTaskCreate(enter_canvas_task, "enter_canvas", 4096, NULL, 3, NULL);
+        break;
+
+    case UI_MODE_MIX:
+        ui_show_switching_screen("Entering Mix Mode...");
+        lv_refr_now(NULL);
+        xTaskCreate(enter_mix_task, "enter_mix", 4096, NULL, 3, NULL);
         break;
     }
 
@@ -605,13 +642,14 @@ static void item_mode_to_monitor_cb(lv_event_t *e) { (void)e; switch_to_mode(UI_
 static void item_mode_to_media_cb(lv_event_t *e)   { (void)e; switch_to_mode(UI_MODE_MEDIA); }
 static void item_mode_to_touchpad_cb(lv_event_t *e) { (void)e; switch_to_mode(UI_MODE_TOUCHPAD); }
 static void item_mode_to_canvas_cb(lv_event_t *e)   { (void)e; switch_to_mode(UI_MODE_CANVAS); }
+static void item_mode_to_mix_cb(lv_event_t *e)      { (void)e; switch_to_mode(UI_MODE_MIX); }
 
 /* Long press on the gear: pick a mode directly, without going through
  * Settings > Mode. Reuses the SETTING_CHOICE popup with a node of its own;
  * picking the current mode just closes it (switch_to_mode() no-op). */
 static void choice_open(const setting_node_t *node);   /* SETTING_CHOICE popup, defined below */
 
-static const char *const s_mode_pick_names[] = { "Deck", "Monitor", "Media", "Touchpad", "Canvas" };
+static const char *const s_mode_pick_names[] = { "Deck", "Monitor", "Media", "Touchpad", "Canvas", "Mix" };
 static const char *const *mode_pick_names(void) { return s_mode_pick_names; }
 static int  mode_pick_get(void)    { return (int)s_mode; }
 static void mode_pick_set(int idx) { if (valid_mode(idx)) switch_to_mode((ui_mode_t)idx); }
@@ -1137,6 +1175,8 @@ static const setting_node_t s_mode_menu[] = {
     { "Media Mode",    SETTING_ACTION, SETMASK_ALL & ~SETMASK_MEDIA,    item_mode_to_media_cb,    NULL, 0 },
     { "Touchpad Mode", SETTING_ACTION, SETMASK_ALL & ~SETMASK_TOUCHPAD, item_mode_to_touchpad_cb, NULL, 0 },
     { "Canvas Mode",   SETTING_ACTION, SETMASK_ALL & ~SETMASK_CANVAS,   item_mode_to_canvas_cb,   NULL, 0 },
+    { "Mix Mode",      SETTING_ACTION, SETMASK_ALL & ~SETMASK_MIX,      item_mode_to_mix_cb,      NULL, 0,
+      .enabled_cb = fs_sd_status },
 };
 
 static const setting_node_t s_root_menu[] = {
@@ -1344,6 +1384,8 @@ static void close_settings(void)
         ui_touchpad_reselect_current();
     else if (s_mode == UI_MODE_CANVAS)
         ui_canvas_reselect_current();
+    else if (s_mode == UI_MODE_MIX)
+        ui_mix_reselect_current();
     else
         ui_media_reselect_current();
 }
@@ -1681,7 +1723,7 @@ static void settings_lazy_bg_set(void)
     snprintf(bg_path, sizeof(bg_path), "S:%s/%s", SD_PATH_ASSETS_BG, s_bg_image);
 
     if (!s_bg_dsc_ptr) {
-        if (s_mode == UI_MODE_DECK || s_mode == UI_MODE_MONITOR) {
+        if (s_mode == UI_MODE_DECK || s_mode == UI_MODE_MONITOR || s_mode == UI_MODE_MIX) {
             /* Both modes share the exact same pool now (Monitor's own
              * per-page backgrounds join it directly too, see
              * ui_monitor.c's monitor_lazy_bg_set()) -- one code path,
@@ -2051,6 +2093,8 @@ void ui_settings_select(void)
         ui_touchpad_deselect_current();
     else if (s_mode == UI_MODE_CANVAS)
         ui_canvas_deselect_current();
+    else if (s_mode == UI_MODE_MIX)
+        ui_mix_deselect_current();
     else
         ui_media_deselect_current();
 

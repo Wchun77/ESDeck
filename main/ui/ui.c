@@ -7,6 +7,7 @@
 #include "ui_ota_dialog.h"
 #include "ui_msc.h"
 #include "ui_identity.h"
+#include "ui_mix.h"
 #include "ui_settings.h"
 #include "ui_toast.h"
 #include "ui_font_cjk.h"
@@ -231,6 +232,7 @@ void my_ui_init(ui_mode_t mode)
     case UI_MODE_MEDIA:    ui_media_enter(s_sidebar);    break;
     case UI_MODE_TOUCHPAD: ui_touchpad_enter(s_sidebar); break;
     case UI_MODE_CANVAS:   ui_canvas_enter(s_sidebar);   break;   /* ESDeckPC fills it in once connected */
+    case UI_MODE_MIX:      ui_mix_enter(s_sidebar);      break;
     case UI_MODE_DECK:
     default:
         ui_deck_build(s_sidebar, ui_deck_preload_take_cfg());

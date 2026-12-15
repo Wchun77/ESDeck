@@ -1,6 +1,7 @@
 #include "ui_touchpad.h"
 #include "ui.h"
 #include "ui_settings.h"
+#include "ui_img_pool.h"
 #include "ui_keyboard.h"
 #include "usb/usb_hid.h"
 #include "lvgl_port.h"       /* lvgl_port_set_touch_hook(), multi-touch points */
@@ -114,6 +115,12 @@ static lv_obj_t *s_bg_img     = NULL;       /* page child0, only when bg_image i
 static lv_obj_t *s_bg_mask    = NULL;       /* page child1, black 50% over s_bg_img */
 static lv_img_dsc_t s_bg_dsc;
 static uint8_t  *s_bg_data    = NULL;       /* PSRAM pixels behind s_bg_dsc, owned here */
+
+/* Embedded in Mix mode (ui_touchpad_embed_enter()): no sidebar (keyboard
+ * button, hotkeys / wheel), Settings' look is Mix's, and the bg comes from
+ * Mix's image pool, pinned while shown (s_bg_pool_path). */
+static bool     s_embedded    = false;
+static char     s_bg_pool_path[sizeof("S:") + sizeof(SD_PATH_ASSETS_BG) + 1 + CFG_BG_LEN];
 static lv_obj_t *s_btn_left   = NULL;
 static lv_obj_t *s_btn_right  = NULL;
 static lv_obj_t *s_lbl_left   = NULL;       /* text labels, hidden by the "Hide Labels" toggle */
@@ -1391,8 +1398,21 @@ static bool build_bg(void)
     char path[sizeof("S:") + sizeof(SD_PATH_ASSETS_BG) + 1 + CFG_BG_LEN];
     snprintf(path, sizeof(path), "S:%s/%s", SD_PATH_ASSETS_BG, s_cfg.bg_image);
 
-    if (!decode_bg_to_psram(path, &s_bg_dsc)) return false;
-    s_bg_data = (uint8_t *)s_bg_dsc.data;
+    if (s_embedded) {
+        /* Mix's pool: cached across visits, pinned while on screen. */
+        lv_img_dsc_t *cached = ui_img_pool_find(path);
+        if (!cached) {
+            cached = ui_img_pool_decode(path);
+            if (!cached) return false;
+            ui_img_pool_mark_bg(path);
+        }
+        ui_img_pool_pin(path, true);
+        snprintf(s_bg_pool_path, sizeof(s_bg_pool_path), "%s", path);
+        s_bg_dsc = *cached;   /* header + data pointer only, the pool owns the pixels */
+    } else {
+        if (!decode_bg_to_psram(path, &s_bg_dsc)) return false;
+        s_bg_data = (uint8_t *)s_bg_dsc.data;
+    }
 
     uint32_t zoom_x   = (uint32_t)CONTENT_W * 256 / s_bg_dsc.header.w;
     uint32_t zoom_y   = (uint32_t)CONTENT_H * 256 / s_bg_dsc.header.h;
@@ -1493,16 +1513,25 @@ static void build_page(lv_obj_t *scr)
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
-void ui_touchpad_enter(lv_obj_t *sidebar)
+/* sidebar == NULL: embedded in Mix -- cfg_file instead of the NVS
+ * selection, no sidebar of our own, Settings' look stays Mix's. */
+static void touchpad_enter_common(lv_obj_t *sidebar, const char *cfg_file)
 {
+    s_embedded = (sidebar == NULL);
+    s_bg_pool_path[0] = '\0';
+
     /* Selected config/touchpad/<name>.json; none selected / missing just
      * leaves s_cfg all-empty (flat colors, default gear glyph). Every mode
      * re-applies Settings' appearance on enter, same as Media. */
-    ui_touchpad_config_load(&s_cfg);
-    ui_settings_apply_appearance(&s_cfg.settings);
+    if (s_embedded) {
+        ui_touchpad_config_load_file(&s_cfg, cfg_file);
+    } else {
+        ui_touchpad_config_load(&s_cfg);
+        ui_settings_apply_appearance(&s_cfg.settings);
+    }
 
     prefs_load();                    /* before the sidebar: Sidebar pref picks its middle */
-    build_sidebar(sidebar);
+    if (!s_embedded) build_sidebar(sidebar);
     build_page(lv_scr_act());
     ui_touchpad_get_hide_labels();   /* load from NVS on first enter */
     usb_hid_set_native_input(s_input_mode != TP_INPUT_ESDECKPC);   /* PTP: keyboard on the native interface */
@@ -1532,6 +1561,23 @@ void ui_touchpad_enter(lv_obj_t *sidebar)
     s_flush_timer = lv_timer_create(flush_timer_cb, TP_FLUSH_PERIOD_MS, NULL);
 
     ESP_LOGI(TAG, "entered touchpad mode (read period %d ms)", TP_READ_PERIOD_MS);
+}
+
+void ui_touchpad_enter(lv_obj_t *sidebar)
+{
+    touchpad_enter_common(sidebar, NULL);
+}
+
+bool ui_touchpad_embed_enter(const char *cfg_file)
+{
+    if (!cfg_file) return false;
+    touchpad_enter_common(NULL, cfg_file);
+    return true;
+}
+
+void ui_touchpad_embed_exit(void)
+{
+    if (s_embedded) ui_touchpad_exit();
 }
 
 void ui_touchpad_exit(void)
@@ -1578,6 +1624,10 @@ void ui_touchpad_exit(void)
         heap_caps_free(s_bg_data);
         s_bg_data = NULL;
     }
+    if (s_bg_pool_path[0]) {   /* embedded: Mix's pool keeps it, just unpin */
+        ui_img_pool_pin(s_bg_pool_path, false);
+        s_bg_pool_path[0] = '\0';
+    }
     memset(&s_bg_dsc, 0, sizeof(s_bg_dsc));
 
     if (s_kb_cell) {
@@ -1586,6 +1636,7 @@ void ui_touchpad_exit(void)
     }
     destroy_sidebar_middle();   /* also releases a held hotkey */
     s_sidebar = NULL;
+    s_embedded = false;
 
     ESP_LOGI(TAG, "exited touchpad mode");
 }

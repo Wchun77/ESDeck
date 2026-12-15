@@ -21,6 +21,7 @@ void ui_touchpad_config_dialog_show(void);
  * from ESDeckPC (opens with "Loading..." until it arrives). On confirm the
  * PC switches to it (its own selection follows) and resends the pages. */
 void ui_canvas_config_dialog_show(void);
+void ui_mix_config_dialog_show(void);
 
 /* ESDeckPC's Device > Config menu (HID_SYS_CMD_CFG_*), LVGL thread only.
  * send_list: the current mode's configs go out as HID_CFG_PAGE reports,

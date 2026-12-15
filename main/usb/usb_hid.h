@@ -66,7 +66,7 @@
 #define HID_SYS_CMD_STORAGE      0x0E
 
 /* PC -> ESP: switch UI mode, same as Settings > Mode on the device.
- * Payload: [1] = mode (0 Deck, 1 Monitor, 2 Media, 3 Touchpad, 4 Canvas;
+ * Payload: [1] = mode (0 Deck, 1 Monitor, 2 Media, 3 Touchpad, 4 Canvas, 5 Mix;
  * the same numbers as the mode query reply). Storage Mode has its own
  * command above -- it isn't a UI mode (USB changes identity, one-way). */
 #define HID_SYS_CMD_MODE         0x0F
@@ -132,6 +132,7 @@
 #define HID_MON_BTN_MODE_MEDIA   0x05
 #define HID_MON_BTN_MODE_TOUCHPAD 0x06
 #define HID_MON_BTN_MODE_CANVAS   0x07
+#define HID_MON_BTN_MODE_MIX      0x08
 
 /* -----------------------------------------------------------------------
  * Canvas mode (PC-rendered pages, see ui_canvas.c)
@@ -487,11 +488,11 @@ void usb_hid_ota_finish(bool ok);                    /* worker: DONE / ERROR to 
 bool usb_hid_ota_active(void);
 
 /* Send monitor subscribe / unsubscribe control IN report */
-void usb_hid_monitor_subscribe(void);
+bool usb_hid_monitor_subscribe(void);   /* false: HID off / endpoint busy, not sent */
 void usb_hid_monitor_unsubscribe(void);
 
 /* Send media subscribe / unsubscribe control IN report */
-void usb_hid_media_subscribe(void);
+bool usb_hid_media_subscribe(void);     /* false: HID off / endpoint busy, not sent */
 void usb_hid_media_unsubscribe(void);
 
 /* Send media playback control IN report (ESP -> PC) */
@@ -514,6 +515,11 @@ void usb_hid_reply_mode(uint8_t mode);
  * Filled in from the callback below (usb_hid.c doesn't know ui_mode_t). */
 #define HID_AVAIL_STORAGE   (1u << 8)
 void usb_hid_set_avail_query_cb(uint16_t (*cb)(void));
+
+/* Called from the TinyUSB task right after a mode query has been answered
+ * (ESDeckPC (re)connected). Mix mode uses it to repeat its Monitor / Media
+ * subscriptions, which the PC can't infer from the mode alone. */
+void usb_hid_set_query_hook(void (*cb)(void));
 
 /* Register callback invoked when PC sends monitor data (OUT report).
  * Pass NULL to unregister. Called from the TinyUSB task context. */

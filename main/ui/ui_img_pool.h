@@ -51,3 +51,9 @@ lv_img_dsc_t *ui_img_pool_decode(const char *path);
 /* Mark a pool entry as a background image, making it eligible for LRU
  * eviction. Must be called after ui_img_pool_decode() for bg images. */
 void ui_img_pool_mark_bg(const char *path);
+
+/* Pin / unpin a pool entry: a pinned background is never picked for LRU
+ * eviction. Used by Mix mode for the bg of the page on screen whose
+ * owner (Media / Touchpad embedded) isn't one the eviction loop knows how
+ * to tear down. No-op if path isn't in the pool. */
+void ui_img_pool_pin(const char *path, bool pinned);

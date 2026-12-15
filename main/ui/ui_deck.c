@@ -45,6 +45,10 @@ static lv_obj_t    *s_sidebar_pages = NULL;
 static int          s_page_count  = 0;
 static int          s_cur_page    = 0;
 
+/* Embedded in Mix mode (ui_deck_embed_enter()): one page only, no sidebar
+ * buttons of its own, Settings' look and the image pool belong to Mix. */
+static bool         s_embedded    = false;
+
 /* -----------------------------------------------------------------------
  * LRU eviction accessors (called by ui_img_pool)
  * ----------------------------------------------------------------------- */
@@ -200,8 +204,10 @@ void ui_deck_deselect_current(void)
 {
     if (s_page_count <= 0 || !s_pages || !s_pages[s_cur_page]) return;
 
-    lv_obj_set_style_bg_color(s_sidebar_btns[s_cur_page], lv_color_hex(0x2a2a2a), 0);
-    lv_obj_set_style_outline_width(s_sidebar_btns[s_cur_page], 0, 0);
+    if (s_sidebar_btns[s_cur_page]) {   /* NULL when embedded in Mix */
+        lv_obj_set_style_bg_color(s_sidebar_btns[s_cur_page], lv_color_hex(0x2a2a2a), 0);
+        lv_obj_set_style_outline_width(s_sidebar_btns[s_cur_page], 0, 0);
+    }
     lv_obj_add_flag(s_pages[s_cur_page], LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -209,7 +215,9 @@ void ui_deck_reselect_current(void)
 {
     if (s_page_count <= 0 || !s_pages || !s_pages[s_cur_page]) return;
 
-    if (s_sidebar_has_icon[s_cur_page]) {
+    if (!s_sidebar_btns[s_cur_page]) {
+        /* embedded in Mix: Mix highlights its own sidebar */
+    } else if (s_sidebar_has_icon[s_cur_page]) {
         lv_obj_set_style_outline_width(s_sidebar_btns[s_cur_page], 3, 0);
     } else {
         lv_obj_set_style_bg_color(s_sidebar_btns[s_cur_page], lv_color_hex(0x0055cc), 0);
@@ -339,8 +347,9 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
     s_cur_page   = 0;
 
     /* Settings' own bg/icon follows whichever Deck config is active --
-     * same "settings" object convention as Monitor's fixed Clock page. */
-    ui_settings_apply_appearance(&s_cfg.settings);
+     * same "settings" object convention as Monitor's fixed Clock page.
+     * Embedded in Mix (sidebar == NULL): Mix's own settings apply. */
+    if (sidebar) ui_settings_apply_appearance(&s_cfg.settings);
 
     s_deck_root = lv_obj_create(lv_scr_act());
     lv_obj_set_size(s_deck_root, SCREEN_W, SCREEN_H);
@@ -357,6 +366,10 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
     s_sidebar_btns = calloc((size_t)s_page_count, sizeof(lv_obj_t *));
     s_sidebar_has_icon = calloc((size_t)s_page_count, sizeof(bool));
 
+    /* Embedded in Mix: no page buttons of our own (Mix has its sidebar),
+     * the loop below is skipped -- s_sidebar_btns stay NULL. */
+    int sidebar_count = sidebar ? s_page_count : 0;
+    if (sidebar) {
     s_sidebar_pages = lv_obj_create(sidebar);
     lv_obj_set_size(s_sidebar_pages, SIDEBAR_W, SCREEN_H - 80);
     lv_obj_set_pos(s_sidebar_pages, 0, 0);
@@ -367,8 +380,9 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
     lv_obj_set_layout(s_sidebar_pages, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(s_sidebar_pages, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scrollbar_mode(s_sidebar_pages, LV_SCROLLBAR_MODE_OFF);
+    }
 
-    for (int i = 0; i < s_page_count; i++) {
+    for (int i = 0; i < sidebar_count; i++) {
         lv_obj_t *btn = lv_btn_create(s_sidebar_pages);
         lv_obj_set_size(btn, 64, 64);   /* square, same as the settings gear (ui.c) */
         lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a2a2a), 0);
@@ -437,7 +451,9 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
         if (i != 0) lv_obj_add_flag(s_pages[i], LV_OBJ_FLAG_HIDDEN);
     }
 
-    if (s_sidebar_has_icon[0]) {
+    if (!s_sidebar_btns[0]) {
+        /* embedded in Mix: Mix highlights its own sidebar */
+    } else if (s_sidebar_has_icon[0]) {
         lv_obj_set_style_outline_width(s_sidebar_btns[0], 3, 0);
     } else {
         lv_obj_set_style_bg_color(s_sidebar_btns[0], lv_color_hex(0x0055cc), 0);
@@ -445,6 +461,7 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
 
     /* s_deck_root was just added on top — bring sidebar and context panel
      * back to the foreground so they render above the deck. */
+    if (!sidebar) sidebar = ui_get_sidebar();
     lv_obj_t *ctx = ui_get_context_panel();
     if (sidebar) lv_obj_move_foreground(sidebar);
     if (ctx)     lv_obj_move_foreground(ctx);
@@ -472,11 +489,70 @@ void ui_deck_destroy(void)
         s_deck_root = NULL;
     }
 
-    ui_img_pool_free();
+    /* Embedded: the pool is Mix's -- the icons / bg stay cached for the
+     * next visit of this page. */
+    if (!s_embedded) ui_img_pool_free();
+    s_embedded = false;
     ui_deck_config_free(&s_cfg);
 
     ESP_LOGI("DECK", "destroyed - PSRAM free: %d B",
              heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+}
+
+/* -----------------------------------------------------------------------
+ * Mix embedding -- one page of a deck config in the content area, built
+ * with the same code as Deck mode. Mix owns the sidebar, Settings' look
+ * and the image pool (already reserved); the page's icons are decoded
+ * into that pool here, so a second visit is a cache hit.
+ * ----------------------------------------------------------------------- */
+bool ui_deck_embed_enter(const char *cfg_file, const char *page_name)
+{
+    deck_cfg_t cfg;
+    if (!cfg_file || !page_name || !ui_deck_config_load_file(&cfg, cfg_file)) return false;
+
+    int idx = -1;
+    for (int i = 0; i < cfg.page_count; i++) {
+        if (strcmp(cfg.pages[i].name, page_name) == 0) { idx = i; break; }
+    }
+    if (idx < 0) {
+        ESP_LOGW("DECK", "embed: page \"%s\" not in %s", page_name, cfg_file);
+        ui_deck_config_free(&cfg);
+        return false;
+    }
+
+    /* Keep only that page: move it into a one-page array, let
+     * ui_deck_config_free() release the rest. */
+    page_cfg_t *one = calloc(1, sizeof(page_cfg_t));
+    if (!one) {
+        ui_deck_config_free(&cfg);
+        return false;
+    }
+    one[0] = cfg.pages[idx];
+    cfg.pages[idx].buttons      = NULL;
+    cfg.pages[idx].button_count = 0;
+    ui_deck_config_free(&cfg);
+    cfg.pages      = one;
+    cfg.page_count = 1;
+
+    for (int b = 0; b < shown_buttons(&one[0]); b++) {
+        if (!one[0].buttons[b].icon[0]) continue;
+        char path[sizeof("S:") + sizeof(SD_PATH_ASSETS_ICONS) + 1 + UI_DECK_CONFIG_ICON_LEN];
+        snprintf(path, sizeof(path), "S:%s/%s", SD_PATH_ASSETS_ICONS, one[0].buttons[b].icon);
+        FILE *f = fopen(path + 2, "r");
+        if (!f) continue;
+        fclose(f);
+        ui_img_pool_decode(path);
+    }
+
+    s_embedded = true;
+    ui_deck_build(NULL, &cfg);   /* takes over cfg */
+    return true;
+}
+
+void ui_deck_embed_exit(void)
+{
+    if (!s_embedded) return;
+    ui_deck_destroy();
 }
 
 /* -----------------------------------------------------------------------

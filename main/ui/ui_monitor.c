@@ -41,6 +41,12 @@ static int        s_total_pages    = 1;   /* clock always present */
 static int        s_cur_page       = MON_PAGE_IDX_CLOCK;
 static lv_timer_t *s_clock_timer   = NULL;
 
+/* Embedded in Mix mode (ui_monitor_embed_enter()): no sidebar buttons of
+ * its own, Settings' look, the image pool and the PC subscription are
+ * Mix's. All pages of the config are still built (they're light, no bg
+ * decode until shown), only the one Mix asks for is visible. */
+static bool       s_embedded       = false;
+
 /* Clock page widget */
 static ui_clock_widget_t s_clock_widget;
 
@@ -147,9 +153,11 @@ void ui_monitor_deselect_current(void)
 {
     if (s_total_pages <= 0 || !s_pages[s_cur_page]) return;
 
-    lv_obj_set_style_bg_color(s_sidebar_btns[s_cur_page],
-                              lv_color_hex(0x2a2a2a), 0);
-    lv_obj_set_style_outline_width(s_sidebar_btns[s_cur_page], 0, 0);
+    if (s_sidebar_btns[s_cur_page]) {   /* NULL when embedded in Mix */
+        lv_obj_set_style_bg_color(s_sidebar_btns[s_cur_page],
+                                  lv_color_hex(0x2a2a2a), 0);
+        lv_obj_set_style_outline_width(s_sidebar_btns[s_cur_page], 0, 0);
+    }
     lv_obj_add_flag(s_pages[s_cur_page], LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -157,7 +165,9 @@ void ui_monitor_reselect_current(void)
 {
     if (s_total_pages <= 0 || !s_pages[s_cur_page]) return;
 
-    if (s_sidebar_has_icon[s_cur_page]) {
+    if (!s_sidebar_btns[s_cur_page]) {
+        /* embedded in Mix: Mix highlights its own sidebar */
+    } else if (s_sidebar_has_icon[s_cur_page]) {
         lv_obj_set_style_outline_width(s_sidebar_btns[s_cur_page], 3, 0);
     } else {
         lv_obj_set_style_bg_color(s_sidebar_btns[s_cur_page],
@@ -866,8 +876,17 @@ static void monitor_timer_cb(lv_timer_t *t)
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
-void ui_monitor_enter(lv_obj_t *sidebar)
+static int monitor_page_index(const char *page);
+
+/* sidebar == NULL: embedded in Mix -- cfg_file instead of the NVS
+ * selection, no sidebar buttons / Settings look / pool reserve / PC
+ * subscribe, and show_name (UI_MONITOR_PAGE_CLOCK or a data page's name)
+ * is the page shown first; NULL or not found = Clock. */
+static void monitor_enter_common(lv_obj_t *sidebar, const char *cfg_file, const char *show_name)
 {
+    s_embedded = (sidebar == NULL);
+    memset(s_sidebar_btns, 0, sizeof(s_sidebar_btns));
+
     /* Create data queue before starting timer or registering HID callbacks.
      * No time queue here anymore -- sys_clock.c's is registered once at
      * boot and keeps running regardless of mode. */
@@ -878,7 +897,8 @@ void ui_monitor_enter(lv_obj_t *sidebar)
 
     lv_obj_t *scr = lv_scr_act();
 
-    /* Sidebar pages for monitor */
+    /* Sidebar pages for monitor (not when embedded -- Mix has its own) */
+    if (!s_embedded) {
     s_sidebar_pages = lv_obj_create(sidebar);
     lv_obj_set_size(s_sidebar_pages, SIDEBAR_W, SCREEN_H - 80);
     lv_obj_set_pos(s_sidebar_pages, 0, 0);
@@ -889,14 +909,16 @@ void ui_monitor_enter(lv_obj_t *sidebar)
     lv_obj_set_layout(s_sidebar_pages, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(s_sidebar_pages, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_scrollbar_mode(s_sidebar_pages, LV_SCROLLBAR_MODE_OFF);
+    }
 
     /* Load config first so page_count is known */
-    ui_monitor_config_load(&s_mon_cfg);
+    if (s_embedded) ui_monitor_config_load_file(&s_mon_cfg, cfg_file);
+    else            ui_monitor_config_load(&s_mon_cfg);
     s_total_pages = 1 + s_mon_cfg.page_count;   /* clock + data pages */
 
     /* Settings' own bg/icon follows whichever Monitor config is active --
      * same "settings" object convention as this config's own "clock". */
-    ui_settings_apply_appearance(&s_mon_cfg.settings);
+    if (!s_embedded) ui_settings_apply_appearance(&s_mon_cfg.settings);
 
     /* Clamp to array bounds just in case */
     if (s_total_pages > MON_TOTAL_PAGE_MAX)
@@ -906,7 +928,7 @@ void ui_monitor_enter(lv_obj_t *sidebar)
     memset(s_cell_bar, 0, sizeof(s_cell_bar));
 
     /* Sidebar buttons -- clock first, then data pages in JSON order */
-    for (int i = 0; i < s_total_pages; i++) {
+    for (int i = 0; i < (s_embedded ? 0 : s_total_pages); i++) {
         const char *name = (i == MON_PAGE_IDX_CLOCK)
                            ? "Clock"
                            : s_mon_cfg.pages[i - 1].name;
@@ -962,8 +984,13 @@ void ui_monitor_enter(lv_obj_t *sidebar)
         s_sidebar_has_icon[i] = has_icon;
     }
 
+    int show_page = show_name ? monitor_page_index(show_name) : MON_PAGE_IDX_CLOCK;
+    if (show_page < 0 || show_page >= s_total_pages) show_page = MON_PAGE_IDX_CLOCK;
+
     /* Highlight clock button */
-    if (s_sidebar_has_icon[MON_PAGE_IDX_CLOCK]) {
+    if (s_embedded) {
+        /* Mix highlights its own sidebar */
+    } else if (s_sidebar_has_icon[MON_PAGE_IDX_CLOCK]) {
         lv_obj_set_style_outline_width(s_sidebar_btns[MON_PAGE_IDX_CLOCK], 3, 0);
     } else {
         lv_obj_set_style_bg_color(s_sidebar_btns[MON_PAGE_IDX_CLOCK],
@@ -980,7 +1007,7 @@ void ui_monitor_enter(lv_obj_t *sidebar)
     for (int i = 0; i < s_mon_cfg.page_count; i++) {
         if (s_mon_cfg.pages[i].bg_image[0]) bg_count++;
     }
-    ui_img_pool_reserve(bg_count + 1);
+    if (!s_embedded) ui_img_pool_reserve(bg_count + 1);   /* embedded: Mix's pool */
 
     /* Content pages -- bg images are NOT decoded here, only the pool
      * capacity above was reserved. monitor_lazy_bg_set() decodes+attaches
@@ -988,7 +1015,7 @@ void ui_monitor_enter(lv_obj_t *sidebar)
      * for the initial page, and sidebar_btn_cb() for every switch after). */
     for (int i = 0; i < s_total_pages; i++) {
         s_pages[i] = make_page(scr);
-        if (i != MON_PAGE_IDX_CLOCK)
+        if (i != show_page)
             lv_obj_add_flag(s_pages[i], LV_OBJ_FLAG_HIDDEN);
     }
 
@@ -998,6 +1025,7 @@ void ui_monitor_enter(lv_obj_t *sidebar)
 
     /* Bring sidebar and context panel above the new content pages */
     lv_obj_t *ctx = ui_get_context_panel();
+    if (!sidebar) sidebar = ui_get_sidebar();
     lv_obj_move_foreground(sidebar);
     if (ctx) lv_obj_move_foreground(ctx);
 
@@ -1005,16 +1033,64 @@ void ui_monitor_enter(lv_obj_t *sidebar)
     s_clock_timer = lv_timer_create(monitor_timer_cb, 1000, NULL);
     lv_timer_ready(s_clock_timer);
 
-    s_cur_page = MON_PAGE_IDX_CLOCK;
+    s_cur_page = show_page;
     monitor_lazy_bg_set(s_cur_page);   /* only the page that's actually visible on entry */
 
     /* Register HID callback and notify PC to start sending data.
      * Time is not registered/subscribed here -- sys_clock.c's CMD_TIME
-     * callback is permanent (see my_ui_init()), independent of mode. */
+     * callback is permanent (see my_ui_init()), independent of mode.
+     * Embedded: Mix keeps the PC subscribed for as long as Mix is up
+     * (a subscribe per page switch would restart the PC's sensor
+     * reader every time), only the data callback is ours. */
     usb_hid_set_monitor_cb(ui_monitor_on_hid_data);
-    usb_hid_monitor_subscribe();
+    if (!s_embedded) usb_hid_monitor_subscribe();
 
-    ESP_LOGI(TAG, "entered monitor mode");
+    if (s_embedded) ESP_LOGI(TAG, "embedded in mix");
+    else            ESP_LOGI(TAG, "entered monitor mode");
+}
+
+void ui_monitor_enter(lv_obj_t *sidebar)
+{
+    monitor_enter_common(sidebar, NULL, NULL);
+}
+
+/* "@clock" = the Clock page, else a data page by name; -1 if none. */
+static int monitor_page_index(const char *page)
+{
+    if (!page) return -1;
+    if (strcmp(page, UI_MONITOR_PAGE_CLOCK) == 0) return MON_PAGE_IDX_CLOCK;
+    for (int i = 1; i < s_total_pages; i++)
+        if (strcmp(s_mon_cfg.pages[i - 1].name, page) == 0) return i;
+    return -1;
+}
+
+bool ui_monitor_embed_enter(const char *cfg_file, const char *page)
+{
+    if (!cfg_file || !page) return false;
+    monitor_enter_common(NULL, cfg_file, page);
+    if (monitor_page_index(page) < 0) {
+        ESP_LOGW(TAG, "embed: page \"%s\" not in %s", page, cfg_file);
+        ui_monitor_exit();
+        return false;
+    }
+    return true;
+}
+
+bool ui_monitor_embed_show(const char *page)
+{
+    if (!s_embedded) return false;
+    int idx = monitor_page_index(page);
+    if (idx < 0) return false;
+    if (s_pages[s_cur_page]) lv_obj_add_flag(s_pages[s_cur_page], LV_OBJ_FLAG_HIDDEN);
+    s_cur_page = idx;
+    monitor_lazy_bg_set(s_cur_page);
+    lv_obj_clear_flag(s_pages[s_cur_page], LV_OBJ_FLAG_HIDDEN);
+    return true;
+}
+
+void ui_monitor_embed_exit(void)
+{
+    if (s_embedded) ui_monitor_exit();
 }
 
 void ui_monitor_exit(void)
@@ -1024,8 +1100,9 @@ void ui_monitor_exit(void)
     close_history_chart();
 
     /* Notify PC to stop sending data and unregister callback first.
-     * Time callback stays registered -- it's global, not Monitor's. */
-    usb_hid_monitor_unsubscribe();
+     * Time callback stays registered -- it's global, not Monitor's.
+     * Embedded: the subscription is Mix's. */
+    if (!s_embedded) usb_hid_monitor_unsubscribe();
     usb_hid_set_monitor_cb(NULL);
 
     /* Delete queue before stopping timer */
@@ -1058,7 +1135,8 @@ void ui_monitor_exit(void)
      * Must come after lv_obj_del so no lv_img is still referencing the
      * buffer. Also releases Settings' borrowed slot if it had one (see
      * ui_img_pool_free()). */
-    ui_img_pool_free();
+    if (!s_embedded) ui_img_pool_free();   /* embedded: Mix's pool, bgs stay cached */
+    s_embedded = false;
 
     memset(s_cell_lbl, 0, sizeof(s_cell_lbl));
     memset(s_cell_bar, 0, sizeof(s_cell_bar));

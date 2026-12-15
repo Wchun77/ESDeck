@@ -33,6 +33,7 @@
 #define SD_DIR_CONFIG_MONITOR   "config/monitor"
 #define SD_DIR_CONFIG_MEDIA     "config/media"
 #define SD_DIR_CONFIG_TOUCHPAD  "config/touchpad"
+#define SD_DIR_CONFIG_MIX       "config/mix"
 #define SD_DIR_ASSETS_ICONS     "assets/icons"
 #define SD_DIR_ASSETS_BG        "assets/backgrounds"
 #define SD_DIR_ASSETS_BOOT      "assets/boot"
@@ -75,6 +76,7 @@
 #define SD_PATH_CONFIG_MONITOR  SD_MOUNT_POINT "/" SD_DIR_CONFIG_MONITOR
 #define SD_PATH_CONFIG_MEDIA    SD_MOUNT_POINT "/" SD_DIR_CONFIG_MEDIA
 #define SD_PATH_CONFIG_TOUCHPAD SD_MOUNT_POINT "/" SD_DIR_CONFIG_TOUCHPAD
+#define SD_PATH_CONFIG_MIX      SD_MOUNT_POINT "/" SD_DIR_CONFIG_MIX
 
 #define SD_PATH_ASSETS_ICONS    SD_MOUNT_POINT "/" SD_DIR_ASSETS_ICONS
 #define SD_PATH_ASSETS_BG       SD_MOUNT_POINT "/" SD_DIR_ASSETS_BG
@@ -165,6 +167,7 @@
 #define CFG_NVS_KEY_MONITOR   "mon_cfg"
 #define CFG_NVS_KEY_MEDIA     "media_cfg"
 #define CFG_NVS_KEY_TOUCHPAD  "tpad_cfg"
+#define CFG_NVS_KEY_MIX       "mix_cfg"
 #define CFG_NVS_KEY_BOOT_MODE "boot_mode"   /* 0 = Auto (last used mode), 1 + ui_mode_t = that mode */
 #define CFG_NVS_KEY_LAST_MODE "last_mode"   /* ui_mode_t last switched to, for Boot Mode = Auto */
 #define CFG_NVS_KEY_KB_ZHUYIN "kb_zhuyin"   /* "1" = mini keyboard shows Zhuyin on the keys */

@@ -712,6 +712,9 @@ void usb_hid_set_mode_query_cb(uint8_t (*cb)(void))
 
 void usb_hid_set_canvas_rx_cb(usb_hid_canvas_rx_cb_t cb) { s_canvas_rx_cb = cb; }
 void usb_hid_set_canvas_sync_cb(void (*cb)(void))      { s_canvas_sync_cb = cb; }
+
+static void (*s_query_hook)(void) = NULL;
+void usb_hid_set_query_hook(void (*cb)(void))          { s_query_hook = cb; }
 uint32_t usb_hid_last_pc_rx_tick(void)                 { return s_pc_rx_tick; }
 
 bool usb_hid_canvas_send(const uint8_t *report, size_t len)
@@ -1158,12 +1161,13 @@ void usb_hid_ota_finish(bool ok)
     s_ota_active = false;
 }
 
-void usb_hid_monitor_subscribe(void)
+bool usb_hid_monitor_subscribe(void)
 {
-    if (!s_active || !tud_hid_ready()) return;
+    if (!s_active || !tud_hid_ready()) return false;
     uint8_t report[8] = { HID_MON_PAGE_CTRL, HID_MON_BTN_SUBSCRIBE, 0, 0, 0, 0, 0, 0 };
-    vendor_send(report, sizeof(report));
+    if (!vendor_send(report, sizeof(report))) return false;
     ESP_LOGI(TAG, "monitor subscribe sent");
+    return true;
 }
 
 void usb_hid_monitor_unsubscribe(void)
@@ -1185,6 +1189,7 @@ void usb_hid_reply_mode(uint8_t mode)
         case 2:  btn = HID_MON_BTN_MODE_MEDIA;   name = "media";   break;
         case 3:  btn = HID_MON_BTN_MODE_TOUCHPAD; name = "touchpad"; break;
         case 4:  btn = HID_MON_BTN_MODE_CANVAS;  name = "canvas";  break;
+        case 5:  btn = HID_MON_BTN_MODE_MIX;     name = "mix";     break;
         default: btn = HID_MON_BTN_MODE_DECK;    name = "deck";    break;
     }
 
@@ -1194,12 +1199,13 @@ void usb_hid_reply_mode(uint8_t mode)
     ESP_LOGI(TAG, "mode reply: %s (avail 0x%04X)", name, avail);
 }
 
-void usb_hid_media_subscribe(void)
+bool usb_hid_media_subscribe(void)
 {
-    if (!s_active || !tud_hid_ready()) return;
+    if (!s_active || !tud_hid_ready()) return false;
     uint8_t report[8] = { HID_MEDIA_PAGE_CTRL, HID_MEDIA_BTN_SUBSCRIBE, 0, 0, 0, 0, 0, 0 };
-    vendor_send(report, sizeof(report));
+    if (!vendor_send(report, sizeof(report))) return false;
     ESP_LOGI(TAG, "media subscribe sent");
+    return true;
 }
 
 void usb_hid_media_unsubscribe(void)
@@ -1795,6 +1801,7 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
         uint8_t mode = s_mode_query_cb ? s_mode_query_cb() : 0;
         usb_hid_reply_mode(mode);
         if (mode == 4 && s_canvas_sync_cb) s_canvas_sync_cb();   /* PC (re)connected: Canvas asks for its page */
+        if (s_query_hook) s_query_hook();   /* Mix: repeat its subscriptions, see ui_mix.c */
     }
     else if (cmd >= HID_CANVAS_CMD_BEGIN && cmd <= HID_CANVAS_CMD_CFG) {
         if (s_canvas_rx_cb) s_canvas_rx_cb(buffer, bufsize);

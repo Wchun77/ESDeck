@@ -39,6 +39,7 @@ typedef struct {
     lv_img_dsc_t dsc;
     bool         valid;
     bool         is_bg;
+    bool         pinned;      /* never evicted while set, see ui_img_pool_pin() */
     uint32_t     last_used;
 } psram_img_t;
 
@@ -105,7 +106,7 @@ lv_img_dsc_t *ui_img_pool_decode(const char *path)
         int      lru_idx  = -1;
         uint32_t lru_tick = UINT32_MAX;
         for (int i = 0; i < s_pool_n; i++) {
-            if (s_pool[i].valid && s_pool[i].is_bg &&
+            if (s_pool[i].valid && s_pool[i].is_bg && !s_pool[i].pinned &&
                 s_pool[i].last_used < lru_tick) {
                 lru_tick = s_pool[i].last_used;
                 lru_idx  = i;
@@ -203,6 +204,7 @@ lv_img_dsc_t *ui_img_pool_decode(const char *path)
     e->dsc.data               = buf;
     e->valid                  = true;
     e->is_bg                  = false;
+    e->pinned                 = false;
     e->last_used              = xTaskGetTickCount();
 
     ESP_LOGI(TAG, "cached %s [%ux%u %u KB]",
@@ -215,6 +217,17 @@ void ui_img_pool_mark_bg(const char *path)
     for (int i = 0; i < s_pool_n; i++) {
         if (s_pool[i].valid && strcmp(s_pool[i].key, path) == 0) {
             s_pool[i].is_bg = true;
+            return;
+        }
+    }
+}
+
+void ui_img_pool_pin(const char *path, bool pinned)
+{
+    if (!path) return;
+    for (int i = 0; i < s_pool_n; i++) {
+        if (s_pool[i].valid && strcmp(s_pool[i].key, path) == 0) {
+            s_pool[i].pinned = pinned;
             return;
         }
     }

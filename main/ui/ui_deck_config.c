@@ -66,19 +66,22 @@ bool ui_deck_config_nvs_load(char *out, size_t out_size)
 
 bool ui_deck_config_load(deck_cfg_t *cfg)
 {
-    memset(cfg, 0, sizeof(*cfg));
-
-    char json_path[sizeof(UI_DECK_CONFIG_PATH) + 1 + CFG_FNAME_LEN];
     char nvs_fname[CFG_FNAME_LEN];
-
-    if (ui_deck_config_nvs_load(nvs_fname, sizeof(nvs_fname))) {
-        snprintf(json_path, sizeof(json_path), "%s/%s",
-                 UI_DECK_CONFIG_PATH, nvs_fname);
-        ESP_LOGI(TAG, "Using NVS config: %s", json_path);
-    } else {
+    if (!ui_deck_config_nvs_load(nvs_fname, sizeof(nvs_fname))) {
+        memset(cfg, 0, sizeof(*cfg));
         ESP_LOGW(TAG, "No NVS config, skipping load");
         return false;
     }
+    return ui_deck_config_load_file(cfg, nvs_fname);
+}
+
+bool ui_deck_config_load_file(deck_cfg_t *cfg, const char *fname)
+{
+    memset(cfg, 0, sizeof(*cfg));
+
+    char json_path[sizeof(UI_DECK_CONFIG_PATH) + 1 + CFG_FNAME_LEN];
+    snprintf(json_path, sizeof(json_path), "%s/%s", UI_DECK_CONFIG_PATH, fname);
+    ESP_LOGI(TAG, "Loading config: %s", json_path);
 
     char *buf = cfg_read_file(json_path);
     if (!buf) {

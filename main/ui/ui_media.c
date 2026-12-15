@@ -1,6 +1,7 @@
 #include "ui_media.h"
 #include "ui.h"
 #include "ui_settings.h"
+#include "ui_img_pool.h"
 #include "ui_media_config.h"
 #include "app_config.h"     /* SD_PATH_ASSETS_BG -- shared assets/backgrounds folder every mode uses */
 #include "usb/usb_hid.h"
@@ -58,6 +59,13 @@ static lv_obj_t   *s_bg_img        = NULL;     /* page child0, only created when
 static lv_obj_t   *s_bg_mask       = NULL;     /* page child1, black 50% opa over s_bg_img */
 static lv_img_dsc_t s_bg_dsc;
 static uint8_t     *s_bg_data      = NULL;
+
+/* Embedded in Mix mode (ui_media_embed_enter()): no sidebar level bar,
+ * Settings' look is Mix's, and the bg comes from Mix's image pool (pinned
+ * while shown, s_bg_pool_path) instead of a buffer of our own -- so a
+ * second visit doesn't decode it again. */
+static bool         s_embedded     = false;
+static char         s_bg_pool_path[sizeof("S:") + sizeof(SD_PATH_ASSETS_BG) + 1 + CFG_BG_LEN];
 
 static ui_media_config_t s_media_cfg;          /* loaded once in ui_media_enter(), see ui_media_config.h */
 
@@ -423,13 +431,13 @@ static void media_timer_cb(lv_timer_t *timer)
         /* LV_ANIM_ON: blend towards the new value instead of snapping,
          * so the bar reads as fluid motion rather than a rigid step every
          * time a new sample arrives. */
-        lv_bar_set_value(s_level_bar, s_real_level, LV_ANIM_ON);
+        if (s_level_bar) lv_bar_set_value(s_level_bar, s_real_level, LV_ANIM_ON);
     } else if (s_real_level_received) {
         s_real_level_timeout++;
         if (s_real_level_timeout >= 36) {
             s_real_level_received = false;
             s_real_level_timeout  = 0;
-            lv_bar_set_value(s_level_bar, 0, LV_ANIM_OFF);
+            if (s_level_bar) lv_bar_set_value(s_level_bar, 0, LV_ANIM_OFF);
         }
     }
 
@@ -575,8 +583,21 @@ static void build_bg(void)
     char path[sizeof("S:") + sizeof(SD_PATH_ASSETS_BG) + 1 + CFG_BG_LEN];
     snprintf(path, sizeof(path), "S:%s/%s", SD_PATH_ASSETS_BG, s_media_cfg.bg_image);
 
-    if (!decode_bg_to_psram(path, &s_bg_dsc)) return;
-    s_bg_data = (uint8_t *)s_bg_dsc.data;
+    if (s_embedded) {
+        /* Mix's pool: cached across visits, pinned while on screen. */
+        lv_img_dsc_t *cached = ui_img_pool_find(path);
+        if (!cached) {
+            cached = ui_img_pool_decode(path);
+            if (!cached) return;
+            ui_img_pool_mark_bg(path);
+        }
+        ui_img_pool_pin(path, true);
+        snprintf(s_bg_pool_path, sizeof(s_bg_pool_path), "%s", path);
+        s_bg_dsc = *cached;   /* header + data pointer only, the pool owns the pixels */
+    } else {
+        if (!decode_bg_to_psram(path, &s_bg_dsc)) return;
+        s_bg_data = (uint8_t *)s_bg_dsc.data;
+    }
 
     uint32_t zoom_x   = (uint32_t)CONTENT_W * 256 / s_bg_dsc.header.w;
     uint32_t zoom_y   = (uint32_t)CONTENT_H * 256 / s_bg_dsc.header.h;
@@ -764,9 +785,13 @@ static void build_player_card(lv_obj_t *scr)
 /* -----------------------------------------------------------------------
  * Public API
  * ----------------------------------------------------------------------- */
-void ui_media_enter(lv_obj_t *sidebar)
+/* sidebar == NULL: embedded in Mix -- cfg_file instead of the NVS
+ * selection, no sidebar level bar, Settings' look stays Mix's. */
+static void media_enter_common(lv_obj_t *sidebar, const char *cfg_file)
 {
     lv_obj_t *scr = lv_scr_act();
+    s_embedded = (sidebar == NULL);
+    s_bg_pool_path[0] = '\0';
 
     /* Create queues before starting the timer or registering HID callbacks
      * -- same ordering as ui_monitor_enter(). */
@@ -783,10 +808,13 @@ void ui_media_enter(lv_obj_t *sidebar)
      * ui_settings_apply_appearance(NULL) substitutes internally -- no
      * need to special-case NULL here, passing it unconditionally is
      * already equivalent. */
-    ui_media_config_load(&s_media_cfg);
-    ui_settings_apply_appearance(&s_media_cfg.settings);
-
-    build_sidebar_bar(sidebar);
+    if (s_embedded) {
+        ui_media_config_load_file(&s_media_cfg, cfg_file);
+    } else {
+        ui_media_config_load(&s_media_cfg);
+        ui_settings_apply_appearance(&s_media_cfg.settings);
+        build_sidebar_bar(sidebar);
+    }
     build_player_card(scr);
 
     s_seeking             = false;
@@ -814,6 +842,23 @@ void ui_media_enter(lv_obj_t *sidebar)
     usb_hid_media_subscribe();
 
     ESP_LOGI(TAG, "entered media mode (progress + level + cover/info image HID-driven)");
+}
+
+void ui_media_enter(lv_obj_t *sidebar)
+{
+    media_enter_common(sidebar, NULL);
+}
+
+bool ui_media_embed_enter(const char *cfg_file)
+{
+    if (!cfg_file) return false;
+    media_enter_common(NULL, cfg_file);
+    return true;
+}
+
+void ui_media_embed_exit(void)
+{
+    if (s_embedded) ui_media_exit();
 }
 
 void ui_media_exit(void)
@@ -851,6 +896,10 @@ void ui_media_exit(void)
     if (s_cover_data) { heap_caps_free(s_cover_data); s_cover_data = NULL; }
     if (s_info_data)  { heap_caps_free(s_info_data);  s_info_data  = NULL; }
     if (s_bg_data)    { heap_caps_free(s_bg_data);    s_bg_data    = NULL; }
+    if (s_bg_pool_path[0]) {   /* embedded: Mix's pool keeps it, just unpin */
+        ui_img_pool_pin(s_bg_pool_path, false);
+        s_bg_pool_path[0] = '\0';
+    }
 
     /* s_page owns s_bg_img/s_bg_mask as children -- lv_obj_del(s_page)
      * below deletes them too. lv_img_cache_invalidate_src(NULL) still
@@ -887,6 +936,7 @@ void ui_media_exit(void)
     s_real_level_received = false;
     s_real_level_timeout  = 0;
     s_ui_enabled           = false;
+    s_embedded             = false;
 
     ESP_LOGI(TAG, "exited media mode");
 }
