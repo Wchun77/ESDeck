@@ -8,6 +8,7 @@
 #include "usb/usb_hid.h"
 #include "usb/usb_msc.h"
 #include "lvgl.h"
+#include "esp_log.h"
 #include "esp_system.h"
 
 #define SCREEN_W  800
@@ -156,6 +157,10 @@ static bool s_switching = false;
 static void msc_begin(void)
 {
     if (s_switching) return;
+    if (!ui_settings_storage_available()) {   /* no SD card: nothing to expose (also ESDeckPC's request) */
+        ESP_LOGW("UI_MSC", "Storage Mode needs the SD card, ignored");
+        return;
+    }
     s_switching = true;
 
     if (s_overlay) {

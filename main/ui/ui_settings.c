@@ -24,6 +24,7 @@
 #include "esp_heap_caps.h"
 #include "app_config.h"
 #include "nvs_manager/nvs_manager.h"
+#include "fs_manager/fs_sd.h"
 #include "dev_info/dev_info.h"
 #include "lvgl_port.h"   /* screen rotation */
 #include "esp_system.h"  /* esp_restart() */
@@ -84,6 +85,9 @@ typedef struct setting_node_s {
     void                        (*choice_set_cb)(int idx);
     bool                        (*locked_cb)(void);      /* SETTING_TOGGLE, optional: true = shown on and disabled */
     bool                        (*visible_cb)(void);     /* optional, any type: false = row hidden (on top of mode_mask) */
+    bool                        (*enabled_cb)(void);     /* optional, SETTING_ACTION: false = row grayed out, not clickable */
+    const char                  *disabled_note;          /* shown after the label while enabled_cb is false, e.g. "(needs SD card)" */
+    bool                        (*choice_enabled_cb)(int idx); /* optional, SETTING_CHOICE: false = that option grayed out */
 } setting_node_t;
 
 /* Element count of a static array (menu tables, choice name lists). */
@@ -191,6 +195,26 @@ static void nvs_set_small_int(const char *key, int val)
 
 static bool valid_mode(int m) { return m >= UI_MODE_DECK && m <= UI_MODE_CANVAS; }
 
+bool ui_settings_mode_available(ui_mode_t mode)
+{
+    switch (mode) {
+    case UI_MODE_DECK:
+    case UI_MODE_MONITOR:
+        return fs_sd_status();
+    default:
+        return valid_mode(mode);
+    }
+}
+
+bool ui_settings_storage_available(void)
+{
+    return fs_sd_status();
+}
+
+/* Note shown next to grayed-out SD-only rows / picker options. The card is
+ * only mounted at boot, hence the restart hint. */
+#define SD_NEEDED_NOTE "(needs SD card, restart after inserting)"
+
 int ui_settings_get_boot_mode_choice(void)
 {
     int c = nvs_get_small_int(CFG_NVS_KEY_BOOT_MODE, BOOT_MODE_AUTO);
@@ -217,7 +241,17 @@ ui_mode_t ui_settings_boot_mode(void)
     int c = ui_settings_get_boot_mode_choice();
     int m = (c == BOOT_MODE_AUTO) ? nvs_get_small_int(CFG_NVS_KEY_LAST_MODE, UI_MODE_DECK)
                                   : c - 1;
-    return valid_mode(m) ? (ui_mode_t)m : UI_MODE_DECK;
+    ui_mode_t mode = valid_mode(m) ? (ui_mode_t)m : UI_MODE_DECK;
+
+    /* No SD card: Deck / Monitor can't run, start Canvas for this boot
+     * only -- the Boot Mode setting (and Auto's last mode) stay as they
+     * are, so the next boot with the card is back to normal. Needs
+     * fs_sd_init() to have run (app_main does it before calling this). */
+    if (!ui_settings_mode_available(mode)) {
+        ESP_LOGW("SETTINGS", "boot mode %d needs the SD card, starting Canvas", (int)mode);
+        mode = UI_MODE_CANVAS;
+    }
+    return mode;
 }
 
 void ui_settings_init_mode(ui_mode_t mode)
@@ -448,6 +482,10 @@ static void switch_to_mode(ui_mode_t target)
 {
     if (target == s_mode) return;
     if (ui_ota_in_progress()) return;   /* firmware update running: stay put */
+    if (!ui_settings_mode_available(target)) {   /* e.g. ESDeckPC asking for Deck without an SD card */
+        ESP_LOGW("SETTINGS", "mode %d not available (no SD card), ignored", (int)target);
+        return;
+    }
 
     /* This really does leave the Settings page (mode switch replaces the
      * whole page set), unlike the dialog-opening items above. */
@@ -571,11 +609,13 @@ static const char *const s_mode_pick_names[] = { "Deck", "Monitor", "Media", "To
 static const char *const *mode_pick_names(void) { return s_mode_pick_names; }
 static int  mode_pick_get(void)    { return (int)s_mode; }
 static void mode_pick_set(int idx) { if (valid_mode(idx)) switch_to_mode((ui_mode_t)idx); }
+static bool mode_pick_enabled(int idx) { return ui_settings_mode_available((ui_mode_t)idx); }
 
 static const setting_node_t s_mode_pick_node = {
     "Switch Mode", SETTING_CHOICE, SETMASK_ALL, NULL, NULL, 0, NULL, NULL, NULL, NULL,
     mode_pick_names, COUNT_OF(s_mode_pick_names),
     mode_pick_get, mode_pick_set,
+    .choice_enabled_cb = mode_pick_enabled,
 };
 
 void ui_settings_mode_picker_open(void)
@@ -1082,9 +1122,12 @@ static const setting_node_t s_bluetooth_menu[] = {
  * so each destination needs exactly one row; mode_mask only hides
  * "switch to the mode you're already in". */
 static const setting_node_t s_mode_menu[] = {
-    { "Storage Mode", SETTING_ACTION, SETMASK_ALL,                       item_msc_cb,             NULL, 0 },
-    { "Deck Mode",     SETTING_ACTION, SETMASK_ALL & ~SETMASK_DECK,     item_mode_to_deck_cb,     NULL, 0 },
-    { "Monitor Mode",  SETTING_ACTION, SETMASK_ALL & ~SETMASK_MONITOR,  item_mode_to_monitor_cb,  NULL, 0 },
+    { "Storage Mode", SETTING_ACTION, SETMASK_ALL,                       item_msc_cb,             NULL, 0,
+      .enabled_cb = ui_settings_storage_available, .disabled_note = SD_NEEDED_NOTE },
+    { "Deck Mode",     SETTING_ACTION, SETMASK_ALL & ~SETMASK_DECK,     item_mode_to_deck_cb,     NULL, 0,
+      .enabled_cb = fs_sd_status, .disabled_note = SD_NEEDED_NOTE },
+    { "Monitor Mode",  SETTING_ACTION, SETMASK_ALL & ~SETMASK_MONITOR,  item_mode_to_monitor_cb,  NULL, 0,
+      .enabled_cb = fs_sd_status, .disabled_note = SD_NEEDED_NOTE },
     { "Media Mode",    SETTING_ACTION, SETMASK_ALL & ~SETMASK_MEDIA,    item_mode_to_media_cb,    NULL, 0 },
     { "Touchpad Mode", SETTING_ACTION, SETMASK_ALL & ~SETMASK_TOUCHPAD, item_mode_to_touchpad_cb, NULL, 0 },
     { "Canvas Mode",   SETTING_ACTION, SETMASK_ALL & ~SETMASK_CANVAS,   item_mode_to_canvas_cb,   NULL, 0 },
@@ -1246,6 +1289,17 @@ static void choice_open(const setting_node_t *node)
         lv_obj_t *lbl = lv_label_create(item);
         lv_label_set_text(lbl, names[i]);
         lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 4, 0);
+
+        if (node->choice_enabled_cb && !node->choice_enabled_cb(i)) {
+            /* Grayed out and inert (e.g. Deck in the mode picker without an
+             * SD card). The click still has to be eaten here, or it would
+             * bubble to the popup root and close it. */
+            lv_label_set_text_fmt(lbl, "%s  (needs SD card)", names[i]);
+            lv_obj_set_style_text_color(lbl, lv_color_hex(0x666666), 0);
+            lv_obj_set_style_bg_color(item, lv_color_hex(0x2a2a2a), LV_STATE_PRESSED);
+            lv_obj_remove_event_cb(item, choice_pick_cb);
+            lv_obj_add_event_cb(item, lv_event_stop_processing, LV_EVENT_CLICKED, NULL);
+        }
     }
 }
 
@@ -1447,6 +1501,17 @@ static void render_current_level(void)
             lv_obj_set_style_text_color(lbl, lv_color_hex(connected ? 0x33cc33 : 0x888888), 0);
         }
 #endif
+        else if (node->enabled_cb && !node->enabled_cb()) {
+            /* Grayed out: not clickable at all (same CLICKABLE-clearing
+             * reasoning as the TOGGLE row below), and says why. */
+            if (node->disabled_note)
+                lv_label_set_text_fmt(lbl, "%s  %s", node->label, node->disabled_note);
+            else
+                lv_label_set_text(lbl, node->label);
+            lv_obj_set_style_text_color(lbl, lv_color_hex(0x666666), 0);
+            lv_obj_clear_flag(item, LV_OBJ_FLAG_CLICKABLE);
+            continue;
+        }
         else {
             lv_label_set_text(lbl, node->label);
         }
