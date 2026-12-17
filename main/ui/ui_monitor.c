@@ -1073,6 +1073,20 @@ void ui_monitor_embed_exit(void)
     if (s_embedded) ui_monitor_exit();
 }
 
+/* OTA: stop redrawing while flash is written (flash and PSRAM share the
+ * bus, a redraw then tears the panel). Data from the PC is dropped until
+ * resumed; the next update shows the latest. */
+void ui_monitor_set_paused(bool paused)
+{
+    if (!s_clock_timer) return;   /* Monitor not up (also Mix without a Monitor page) */
+    if (paused) {
+        lv_timer_pause(s_clock_timer);
+    } else {
+        lv_timer_resume(s_clock_timer);
+        lv_timer_ready(s_clock_timer);
+    }
+}
+
 void ui_monitor_exit(void)
 {
     /* Defensive -- see close_history_chart()'s comment on why this

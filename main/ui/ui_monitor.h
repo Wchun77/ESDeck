@@ -51,6 +51,10 @@ bool ui_monitor_embed_enter(const monitor_cfg_t *cfg, int page);
 bool ui_monitor_embed_show(int page);
 void ui_monitor_embed_exit(void);
 
+/* Pause / resume Monitor's 1 s update (Clock and data pages, Mix too)
+ * while an OTA writes flash. No-op when Monitor isn't up. */
+void ui_monitor_set_paused(bool paused);
+
 /* Tear down all monitor widgets and stop the update timer. */
 void ui_monitor_exit(void);
 

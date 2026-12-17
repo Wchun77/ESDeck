@@ -3,6 +3,7 @@
 #include "lvgl_port.h"
 #include "waveshare_rgb_lcd_port.h"   /* backlight on/off */
 #include "usb/usb_hid.h"              /* update from ESDeckPC */
+#include "ui_monitor.h"               /* paused during OTA */
 #include "lvgl.h"
 
 #include "esp_log.h"
@@ -271,6 +272,7 @@ static void ota_apply_task(void *arg)
         s_bar_bg      = NULL;
         s_bar         = NULL;
         s_pct_lbl     = NULL;
+        ui_monitor_set_paused(false);   /* failed: Monitor redraws again */
         lvgl_port_unlock();
     }
 
@@ -280,6 +282,7 @@ static void ota_apply_task(void *arg)
 
 static void start_update_flow(void)
 {
+    ui_monitor_set_paused(true);   /* no redraws under the progress screen while flash is written */
     build_progress_screen();
     /* Runs in an LVGL event callback: just build the screen and return so
      * lvgl_port_task renders it; ota_apply_task waits for that before it
@@ -399,6 +402,7 @@ static void hid_ota_task(void *arg)
         s_bar_bg     = NULL;
         s_bar        = NULL;
         s_pct_lbl    = NULL;
+        ui_monitor_set_paused(false);   /* failed: Monitor redraws again */
         lvgl_port_unlock();
     }
     vTaskDelete(NULL);
@@ -406,6 +410,7 @@ static void hid_ota_task(void *arg)
 
 static void hid_ota_begin_async(void *arg)
 {
+    ui_monitor_set_paused(true);   /* no redraws under the progress screen while flash is written */
     build_progress_screen();
     lv_label_set_text(s_status_lbl, "Receiving from PC (erasing flash)...");
     xTaskCreate(hid_ota_task, "ota_hid", 8192, arg, 3, NULL);
