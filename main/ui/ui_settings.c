@@ -290,7 +290,7 @@ static void enter_deck_task(void *arg)
     ui_deck_preload_icons(&s_deck_cfg);
     /* Ensure at least 1 second on the switching screen. */
     vTaskDelay(pdMS_TO_TICKS(1000));
-    lv_async_call(on_enter_deck_done, NULL);
+    lvgl_port_async_call(on_enter_deck_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -303,7 +303,7 @@ static void on_enter_monitor_done(void *arg)
 static void enter_monitor_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(1000));
-    lv_async_call(on_enter_monitor_done, NULL);
+    lvgl_port_async_call(on_enter_monitor_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -316,7 +316,7 @@ static void on_enter_media_done(void *arg)
 static void enter_media_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(1000));
-    lv_async_call(on_enter_media_done, NULL);
+    lvgl_port_async_call(on_enter_media_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -331,7 +331,7 @@ static void on_enter_mix_done(void *arg)
 static void enter_mix_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(1000));
-    lv_async_call(on_enter_mix_done, NULL);
+    lvgl_port_async_call(on_enter_mix_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -344,7 +344,7 @@ static void on_enter_touchpad_done(void *arg)
 static void enter_touchpad_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(1000));
-    lv_async_call(on_enter_touchpad_done, NULL);
+    lvgl_port_async_call(on_enter_touchpad_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -368,11 +368,11 @@ static void on_enter_canvas_done(void *arg)
 static void enter_canvas_task(void *arg)
 {
     s_canvas_built = false;
-    lv_async_call(on_enter_canvas_build, NULL);
+    lvgl_port_async_call(on_enter_canvas_build, NULL);
     for (int i = 0; i < 100 && !s_canvas_built; i++) vTaskDelay(pdMS_TO_TICKS(20));
     vTaskDelay(pdMS_TO_TICKS(300));
     ui_canvas_wait_first_frame(5000);
-    lv_async_call(on_enter_canvas_done, NULL);
+    lvgl_port_async_call(on_enter_canvas_done, NULL);
     vTaskDelete(NULL);
 }
 
@@ -600,7 +600,7 @@ static void pc_mode_async(void *arg)
 
 static void on_pc_mode(uint8_t mode)
 {
-    lv_async_call(pc_mode_async, (void *)(uintptr_t)mode);
+    lvgl_port_async_call(pc_mode_async, (void *)(uintptr_t)mode);
 }
 
 /* PC -> ESP config list / select (HID_SYS_CMD_CFG_*): same hop to the LVGL
@@ -618,7 +618,7 @@ static void pc_cfg_list_async(void *arg)
 
 static void on_pc_cfg_list(uint8_t seq)
 {
-    lv_async_call(pc_cfg_list_async, (void *)(uintptr_t)seq);
+    lvgl_port_async_call(pc_cfg_list_async, (void *)(uintptr_t)seq);
 }
 
 static void pc_cfg_select_async(void *arg)
@@ -634,7 +634,7 @@ static void on_pc_cfg_select(uint8_t mode, const char *name)
     if (!sel) return;
     sel->mode = mode;
     snprintf(sel->name, sizeof(sel->name), "%s", name);
-    if (lv_async_call(pc_cfg_select_async, sel) != LV_RES_OK) free(sel);
+    if (lvgl_port_async_call(pc_cfg_select_async, sel) != LV_RES_OK) free(sel);
 }
 
 static void item_mode_to_deck_cb(lv_event_t *e)    { (void)e; switch_to_mode(UI_MODE_DECK); }
@@ -1084,7 +1084,7 @@ static lv_obj_t *rot_btn(lv_obj_t *parent, const char *text, uint32_t bg, lv_eve
     return b;
 }
 
-/* lv_async_call target: runs after the choice popup closed and the
+/* lvgl_port_async_call target: runs after the choice popup closed and the
  * settings list re-rendered, so the dialog ends up on top. */
 static void rot_confirm_open(void *arg)
 {
@@ -1132,7 +1132,7 @@ static void rot_set(int idx)
 {
     bool want = (idx == 1);
     if (want == lvgl_port_rotation_180()) return;
-    lv_async_call(rot_confirm_open, (void *)(intptr_t)want);
+    lvgl_port_async_call(rot_confirm_open, (void *)(intptr_t)want);
 }
 
 static const setting_node_t s_system_menu[] = {

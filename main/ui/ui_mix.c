@@ -1,4 +1,5 @@
 #include "ui_mix.h"
+#include "lvgl_port.h"
 #include "ui.h"
 #include "ui_settings.h"
 #include "ui_img_pool.h"
@@ -246,7 +247,7 @@ static void query_async(void *arg)
 
 static void query_hook(void)   /* TinyUSB task */
 {
-    if (s_active) lv_async_call(query_async, NULL);
+    if (s_active) lvgl_port_async_call(query_async, NULL);
 }
 
 /* -----------------------------------------------------------------------

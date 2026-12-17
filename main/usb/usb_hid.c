@@ -53,7 +53,7 @@ static bool vendor_send(const uint8_t *data, size_t len)
 static void usb_hid_event_cb(tinyusb_event_t *event, void *arg);
 
 /* Settings page's live HID status indicator (see ui_settings.c). Fired
- * from the same lv_async_call() hop as the connect/disconnect toast, so
+ * from the same lvgl_port_async_call() hop as the connect/disconnect toast, so
  * it's already safe to touch LVGL objects from here. */
 static usb_hid_conn_cb_t s_conn_cb = NULL;
 
@@ -851,14 +851,14 @@ static void usb_hid_event_cb(tinyusb_event_t *event, void *arg)
     (void)arg;
     if (!s_active) return;
     /* Called from the TinyUSB task, not the LVGL task -- hop over via
-     * lv_async_call() same as every other cross-task UI call in this
+     * lvgl_port_async_call() same as every other cross-task UI call in this
      * codebase (see ui_settings.c's enter_monitor_task pattern). */
     switch (event->id) {
     case TINYUSB_EVENT_ATTACHED:
-        lv_async_call(toast_hid_connected_cb, NULL);
+        lvgl_port_async_call(toast_hid_connected_cb, NULL);
         break;
     case TINYUSB_EVENT_DETACHED:
-        lv_async_call(toast_hid_disconnected_cb, NULL);
+        lvgl_port_async_call(toast_hid_disconnected_cb, NULL);
         break;
     default:
         break;

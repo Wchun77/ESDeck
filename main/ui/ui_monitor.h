@@ -66,7 +66,7 @@ void ui_monitor_deselect_current(void);
 void ui_monitor_reselect_current(void);
 
 /* Called by ui_monitor data receiver to push fresh system data.
- * Safe to call from any task — posts via lv_async_call internally. */
+ * Safe to call from any task — posts via lvgl_port_async_call internally. */
 typedef struct {
     float    cpu_usage;   /* 0.0 - 100.0 %      */
     float    cpu_temp;    /* degrees C           */

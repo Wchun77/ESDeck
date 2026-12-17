@@ -6,6 +6,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
@@ -19,6 +20,15 @@
 
 static const char *TAG = "lv_port";                      // Tag for logging
 static SemaphoreHandle_t lvgl_mux;                       // LVGL mutex for synchronization
+
+/* lvgl_port_async_call() from other tasks: queued here, run by
+ * lvgl_port_task under the LVGL mutex. */
+typedef struct {
+    lv_async_cb_t cb;
+    void         *arg;
+} lvgl_port_async_item_t;
+#define LVGL_PORT_ASYNC_QUEUE_LEN  32
+static QueueHandle_t s_async_q = NULL;
 static TaskHandle_t lvgl_task_handle = NULL;             // Handle for the LVGL task
 
 /* Rotation in effect, set once by lvgl_port_rotation_load() at boot. */
@@ -598,6 +608,13 @@ static void lvgl_port_task(void *arg)
     while (1) {
         if (lvgl_port_lock(-1)) { // Try to lock the LVGL mutex
             task_delay_ms = lv_timer_handler(); // Handle LVGL timer events
+            lvgl_port_async_item_t it;
+            while (xQueueReceive(s_async_q, &it, 0) == pdTRUE) {   // other tasks' lvgl_port_async_call()
+                it.cb(it.arg);
+                /* What it changed (new timers, redraws) wasn't in the delay
+                 * lv_timer_handler() just returned: run it again soon. */
+                task_delay_ms = LVGL_PORT_TASK_MIN_DELAY_MS;
+            }
             lvgl_port_unlock(); // Unlock the mutex
         }
         // Ensure the delay time is within limits
@@ -606,7 +623,13 @@ static void lvgl_port_task(void *arg)
         } else if (task_delay_ms < LVGL_PORT_TASK_MIN_DELAY_MS) {
             task_delay_ms = LVGL_PORT_TASK_MIN_DELAY_MS;
         }
-        vTaskDelay(pdMS_TO_TICKS(task_delay_ms)); // Delay the task for the calculated time
+        /* Delay the task for the calculated time -- or less, when another
+         * task queues an async call (so it doesn't wait out a long delay).
+         * Not a task notification: those are the RGB vsync's. */
+        TickType_t ticks = pdMS_TO_TICKS(task_delay_ms);
+        if (ticks == 0) ticks = 1;   /* a 0 wait wouldn't yield like vTaskDelay() did */
+        lvgl_port_async_item_t peek;
+        xQueuePeek(s_async_q, &peek, ticks);
     }
 }
 
@@ -638,6 +661,8 @@ esp_err_t lvgl_port_init(esp_lcd_panel_handle_t lcd_handle, esp_lcd_touch_handle
 
     lvgl_mux = xSemaphoreCreateRecursiveMutex(); // Create a recursive mutex for LVGL
     assert(lvgl_mux); // Ensure mutex creation was successful
+    s_async_q = xQueueCreate(LVGL_PORT_ASYNC_QUEUE_LEN, sizeof(lvgl_port_async_item_t));
+    assert(s_async_q);
 
     ESP_LOGI(TAG, "Create LVGL task"); // Log task creation
     BaseType_t core_id = (LVGL_PORT_TASK_CORE < 0) ? tskNO_AFFINITY : LVGL_PORT_TASK_CORE; // Determine core ID for the task
@@ -663,6 +688,23 @@ void lvgl_port_unlock(void)
 {
     assert(lvgl_mux && "lvgl_port_init must be called first"); // Ensure the mutex is initialized
     xSemaphoreGiveRecursive(lvgl_mux); // Release the mutex
+}
+
+lv_res_t lvgl_port_async_call(lv_async_cb_t cb, void *arg)
+{
+    if (!cb || !lvgl_mux || !s_async_q) return LV_RES_INV;
+
+    /* Already holding the LVGL mutex (the LVGL task itself, or a task that
+     * locked it): LVGL may be touched, same as before. */
+    if (xSemaphoreGetMutexHolder(lvgl_mux) == xTaskGetCurrentTaskHandle())
+        return lv_async_call(cb, arg);
+
+    lvgl_port_async_item_t it = { .cb = cb, .arg = arg };
+    if (xQueueSend(s_async_q, &it, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "async queue full, call dropped");
+        return LV_RES_INV;
+    }
+    return LV_RES_OK;
 }
 
 void lvgl_port_wait_render_idle(uint32_t timeout_ms)

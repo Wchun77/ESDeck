@@ -44,7 +44,7 @@ void ui_toast_init(void);
  *
  * Must be called from LVGL context -- same rule as every other ui_* call
  * in this codebase. If the caller is a FreeRTOS task outside the LVGL
- * thread (e.g. the ANCS/BLE host task), wrap the call in lv_async_call()
+ * thread (e.g. the ANCS/BLE host task), wrap the call in lvgl_port_async_call()
  * like ui_settings.c's enter_monitor_task() does for its own callbacks. */
 void ui_toast_push(const char *label, int count, const char *merge_key,
                     const lv_font_t *font);

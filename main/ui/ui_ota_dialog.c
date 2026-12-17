@@ -414,7 +414,7 @@ static void hid_ota_begin_async(void *arg)
 /* usb_hid's BEGIN callback -- TinyUSB task, so hop to the LVGL thread. */
 static void on_hid_ota_begin(uint32_t size)
 {
-    lv_async_call(hid_ota_begin_async, (void *)(uintptr_t)size);
+    lvgl_port_async_call(hid_ota_begin_async, (void *)(uintptr_t)size);
 }
 
 void ui_ota_hid_init(void)

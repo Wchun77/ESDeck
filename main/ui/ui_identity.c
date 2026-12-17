@@ -1,4 +1,5 @@
 #include "ui_identity.h"
+#include "lvgl_port.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -130,7 +131,7 @@ static void on_pc_name_set(const char *name)
 {
     char *copy = strdup(name);
     if (!copy) return;
-    if (lv_async_call(name_set_async, copy) != LV_RES_OK) free(copy);
+    if (lvgl_port_async_call(name_set_async, copy) != LV_RES_OK) free(copy);
 }
 
 static void name_get_async(void *arg)
@@ -141,7 +142,7 @@ static void name_get_async(void *arg)
 
 static void on_pc_name_get(void)
 {
-    lv_async_call(name_get_async, NULL);
+    lvgl_port_async_call(name_get_async, NULL);
 }
 
 static void identify_async(void *arg)
@@ -152,7 +153,7 @@ static void identify_async(void *arg)
 
 static void on_pc_identify(void)
 {
-    lv_async_call(identify_async, NULL);
+    lvgl_port_async_call(identify_async, NULL);
 }
 
 void ui_identity_init(void)

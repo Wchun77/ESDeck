@@ -49,7 +49,7 @@ bool ble_manager_is_enabled(void);
 bool ble_manager_is_connected(void);
 
 /* Settings' Bluetooth detail page's live Connection status row (see
- * ui_settings.c) -- fired from the same lv_async_call() hop as the
+ * ui_settings.c) -- fired from the same lvgl_port_async_call() hop as the
  * connect/disconnect toast, so it's already safe to touch LVGL objects
  * from here. Mirrors usb_hid_set_conn_cb()'s shape. */
 typedef void (*ble_manager_conn_cb_t)(bool connected);

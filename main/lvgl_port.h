@@ -176,6 +176,13 @@ bool lvgl_port_lock(int timeout_ms);
  */
 void lvgl_port_unlock(void);
 
+/* lv_async_call() for any task: lv_async_call() itself isn't thread-safe
+ * (it creates an LVGL timer). From the LVGL task / with the mutex held it
+ * is lv_async_call(); from elsewhere cb is queued and run by the LVGL task
+ * (mutex held) right after its next lv_timer_handler(). Same return as
+ * lv_async_call(): LV_RES_INV = not queued (caller still owns arg). */
+lv_res_t lvgl_port_async_call(lv_async_cb_t cb, void *arg);
+
 /* Wait until lvgl_port_task has actually drawn everything invalidated so
  * far (polls the display's dirty-area count / rendering flag), up to
  * timeout_ms. For a plain task that just built a screen and needs it on

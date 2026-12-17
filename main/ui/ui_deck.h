@@ -82,4 +82,4 @@ deck_cfg_t *ui_deck_preload_take_cfg(void);
  *   1. Call ui_deck_destroy().
  *   2. Load new cfg with ui_deck_config_load().
  *   3. Call ui_deck_preload_icons() in a background task.
- *   4. Call ui_deck_build() via lv_async_call when done. */
+ *   4. Call ui_deck_build() via lvgl_port_async_call when done. */

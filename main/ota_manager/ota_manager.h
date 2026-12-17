@@ -31,7 +31,7 @@ typedef struct {
 ota_scan_result_t ota_check_update(void);
 
 /* 0-100, called from whatever task runs ota_apply_update(). Not called
- * from the LVGL thread -- the UI layer must marshal back via lv_async_call
+ * from the LVGL thread -- the UI layer must marshal back via lvgl_port_async_call
  * (or similar) if it touches LVGL objects from this callback. */
 typedef void (*ota_progress_cb_t)(uint8_t percent, void *user_data);
 

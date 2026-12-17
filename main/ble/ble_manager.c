@@ -1,4 +1,5 @@
 #include "ble_manager.h"
+#include "lvgl_port.h"
 #include "ui_toast.h"
 #include "ui_font_cjk.h"
 #include "lvgl.h"
@@ -42,7 +43,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg);
 
 /* -----------------------------------------------------------------------
  * Toast hookup -- same ui_toast_push() call the USB HID test signal used
- * (see usb_hid.c), now the real source. lv_async_call() is required: GAP
+ * (see usb_hid.c), now the real source. lvgl_port_async_call() is required: GAP
  * events fire from the NimBLE host task, not the LVGL task.
  * ----------------------------------------------------------------------- */
 static void toast_ble_connected_cb(void *arg)
@@ -573,7 +574,7 @@ static void ancs_push_toast_now(const char *app_name, const char *title, const c
         return;
     }
 
-    lv_async_call(ancs_toast_push_cb, text);
+    lvgl_port_async_call(ancs_toast_push_cb, text);
 }
 
 /* Ends the current request/chain -- called once a toast has been pushed
@@ -1045,7 +1046,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
         if (event->connect.status == 0) {
             s_conn_handle = event->connect.conn_handle;
             ESP_LOGI(TAG, "connected; handle=%d", s_conn_handle);
-            lv_async_call(toast_ble_connected_cb, NULL);
+            lvgl_port_async_call(toast_ble_connected_cb, NULL);
             ancs_start_discovery(s_conn_handle);
         } else {
             ESP_LOGW(TAG, "connect failed; status=%d", event->connect.status);
@@ -1056,7 +1057,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "disconnected; reason=%d", event->disconnect.reason);
         s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-        lv_async_call(toast_ble_disconnected_cb, NULL);
+        lvgl_port_async_call(toast_ble_disconnected_cb, NULL);
         /* NimBLE stops advertising once a connection is accepted -- restart
          * it so the phone (or a future second phone) can reconnect without
          * the switch needing to be toggled off/on again. */

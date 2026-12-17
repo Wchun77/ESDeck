@@ -1,4 +1,5 @@
 #include "ui_msc.h"
+#include "lvgl_port.h"
 #include "ui_canvas.h"
 #include "ui_mix.h"
 #include "usb/usb_manager.h"
@@ -68,7 +69,7 @@ static void eject_async(void *arg)
 /* usb_msc's eject callback -- TinyUSB task, so hop to the LVGL thread. */
 static void on_msc_eject(void)
 {
-    lv_async_call(eject_async, NULL);
+    lvgl_port_async_call(eject_async, NULL);
 }
 
 /* -----------------------------------------------------------------------
@@ -214,7 +215,7 @@ static void pc_storage_async(void *arg)
 /* usb_hid's Storage callback -- TinyUSB task, so hop to the LVGL thread. */
 static void on_pc_storage(void)
 {
-    lv_async_call(pc_storage_async, NULL);
+    lvgl_port_async_call(pc_storage_async, NULL);
 }
 
 void ui_msc_init(void)

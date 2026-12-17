@@ -427,7 +427,7 @@ void usb_hid_force_connect(void);
 
 /* Register callback invoked whenever the device attaches/detaches (see
  * TINYUSB_EVENT_ATTACHED/DETACHED below). Pass NULL to unregister.
- * Already hopped onto the LVGL task via lv_async_call() before this
+ * Already hopped onto the LVGL task via lvgl_port_async_call() before this
  * fires, same as the connect/disconnect toast it's called alongside --
  * safe to touch LVGL objects directly. */
 typedef void (*usb_hid_conn_cb_t)(bool connected);
