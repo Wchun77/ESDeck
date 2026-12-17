@@ -11,6 +11,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "esp_lcd_touch.h"
+#include "power_manager.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "lvgl.h"
@@ -560,6 +561,13 @@ static void touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data)
         ESP_LOGD(TAG, "Touch position: %d,%d (%d pts)", s_touch.x[0], s_touch.y[0], touchpad_cnt);
     } else {
         data->state = LV_INDEV_STATE_RELEASED; // Set state to released
+        s_touch.count = 0;
+    }
+
+    /* 背光關著時碰螢幕只負責喚醒：這一下（直到手指離開）LVGL 和 hook
+     * 都當作沒有手指。見 power_manager.h。 */
+    if (power_manager_filter_touch(data->state == LV_INDEV_STATE_PRESSED)) {
+        data->state = LV_INDEV_STATE_RELEASED;
         s_touch.count = 0;
     }
 

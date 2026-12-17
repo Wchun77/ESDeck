@@ -11,6 +11,7 @@ file(GLOB_RECURSE nvs_manager   "nvs_manager/*.c")
 file(GLOB_RECURSE ota_manager   "ota_manager/*.c")
 file(GLOB_RECURSE dump_manager  "dump_manager/*.c")
 file(GLOB_RECURSE dev_info      "dev_info/*.c")
+file(GLOB_RECURSE power_manager "power_manager/*.c")
 
 # ============================================================
 #   Component sources
@@ -32,6 +33,7 @@ set(COMPONENT_SRCS
     ${ota_manager}
     ${dump_manager}
     ${dev_info}
+    ${power_manager}
 )
 
 # ============================================================
@@ -49,6 +51,7 @@ set(COMPONENT_ADD_INCLUDEDIRS
     "ota_manager"
     "dump_manager"
     "dev_info"
+    "power_manager"
 )
 
 # ============================================================

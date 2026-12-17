@@ -38,6 +38,13 @@ CONFIG_LV_DEMO_MUSIC_AUTO_PLAY=y
 # Two HID interfaces: 0 = ESDeck vendor HID, 1 = standard keyboard + mouse
 CONFIG_TINYUSB_HID_COUNT=3
 
+# USB suspend / resume events (TINYUSB_EVENT_SUSPENDED / RESUMED): turn the
+# backlight off while the PC sleeps or is shut down, see
+# main/power_manager/power_manager.h. With these on, esp_tinyusb defines
+# tud_suspend_cb / tud_resume_cb itself -- don't define them in the project.
+CONFIG_TINYUSB_SUSPEND_CALLBACK=y
+CONFIG_TINYUSB_RESUME_CALLBACK=y
+
 # RGB LCD: restart the RGB transfer on every VSYNC, so a frame that drifts
 # (PSRAM starved while flash is erased/written, e.g. OTA) snaps back on the
 # next frame instead of staying shifted. Not the IDF default.

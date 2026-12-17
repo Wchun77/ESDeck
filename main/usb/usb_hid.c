@@ -14,6 +14,7 @@
 #include "lvgl_port.h"
 #include "ui_toast.h"
 #include "dev_info.h"
+#include "power_manager.h"
 
 static const char *TAG = "USB_HID";
 
@@ -849,6 +850,26 @@ static void toast_hid_disconnected_cb(void *arg)
 static void usb_hid_event_cb(tinyusb_event_t *event, void *arg)
 {
     (void)arg;
+    /* 背光自動開關：要在 s_active 判斷之前，Storage 模式（HID 停用）下
+     * PC 關機一樣要關背光。見 power_manager.h。 */
+    switch (event->id) {
+#ifdef CONFIG_TINYUSB_SUSPEND_CALLBACK
+    case TINYUSB_EVENT_SUSPENDED:
+        power_manager_usb_suspended(true);
+        break;
+#endif
+#ifdef CONFIG_TINYUSB_RESUME_CALLBACK
+    case TINYUSB_EVENT_RESUMED:
+        power_manager_usb_suspended(false);
+        break;
+#endif
+    case TINYUSB_EVENT_ATTACHED:   /* PC 開機重新列舉 */
+        power_manager_usb_suspended(false);
+        break;
+    default:
+        break;
+    }
+
     if (!s_active) return;
     /* Called from the TinyUSB task, not the LVGL task -- hop over via
      * lvgl_port_async_call() same as every other cross-task UI call in this

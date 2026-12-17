@@ -11,6 +11,7 @@
 #include "lvgl_port.h"   /* lvgl_port_wait_render_idle() */
 #include "nvs_manager/nvs_manager.h"
 #include "dev_info/dev_info.h"
+#include "power_manager/power_manager.h"
 #include "dump_manager/dump_manager.h"
 #include "sys_log.h"
 #include "app_config.h"
@@ -104,4 +105,7 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(100));
         wavesahre_rgb_lcd_bl_on();
     }
+
+    /* 背光已經亮了：從這裡開始由 power_manager 依 USB suspend 自動開關 */
+    power_manager_start();
 }
