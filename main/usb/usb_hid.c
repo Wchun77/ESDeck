@@ -15,6 +15,7 @@
 #include "ui_toast.h"
 #include "dev_info.h"
 #include "power_manager.h"
+#include "sys_log.h"
 
 static const char *TAG = "USB_HID";
 
@@ -1087,6 +1088,71 @@ void usb_hid_set_theme_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_
     s_theme_select_cb = select_cb;
 }
 
+/* -----------------------------------------------------------------------
+ * HID_SYS_CMD_LOG_DUMP: the log ring buffer to the PC, HID_LOG_CHUNK bytes
+ * per IN report, from a task of its own (64KB is ~1100 reports -- too many
+ * to send from the TinyUSB task, and the endpoint takes one per 1 ms poll).
+ * ----------------------------------------------------------------------- */
+#define LOG_DUMP_TRIES  2000   /* 1 ms waits on a busy endpoint before giving up (~2 s) */
+
+static volatile bool s_log_dump_busy = false;
+
+static bool send_log_chunk(uint8_t seq, uint8_t flags, const char *data, size_t n)
+{
+    if (!s_active || !tud_hid_n_ready(HID_ITF_VENDOR)) return false;
+    uint8_t r[HID_VENDOR_IN_LEN] = { HID_LOG_PAGE, seq, flags, (uint8_t)n };
+    if (n) memcpy(r + 4, data, n);
+    return vendor_send(r, sizeof(r));
+}
+
+static void log_dump_task(void *arg)
+{
+    uint8_t seq = (uint8_t)(uintptr_t)arg;
+    sys_log_cursor_t cur = sys_log_cursor_start();
+    uint32_t end = sys_log_write_pos();   /* snapshot: stop here */
+    uint8_t flags = HID_LOG_F_FIRST | (cur.pos > 0 ? HID_LOG_F_DROPPED : 0);
+    char chunk[HID_LOG_CHUNK + 1];
+    uint32_t total = 0;
+    bool ok = true;
+
+    for (;;) {
+        uint32_t left = cur.pos < end ? end - cur.pos : 0;
+        size_t want = left < HID_LOG_CHUNK ? left : HID_LOG_CHUNK;
+        size_t n = want ? sys_log_read(&cur, chunk, want + 1, NULL) : 0;
+        bool last = n == 0 || cur.pos >= end;
+        uint8_t f = flags | (last ? HID_LOG_F_LAST : 0);
+
+        int tries = 0;
+        while (!send_log_chunk(seq, f, chunk, n)) {
+            if (!s_active || ++tries > LOG_DUMP_TRIES) { ok = false; break; }
+            vTaskDelay(1);
+        }
+        if (!ok) break;
+        total += n;
+        flags = 0;
+        if (last) break;
+    }
+
+    /* logged after the snapshot, so it isn't in the dump itself */
+    if (ok) ESP_LOGI(TAG, "log dump sent to PC: %u bytes", (unsigned)total);
+    else    ESP_LOGW(TAG, "log dump to PC stopped (endpoint busy / HID off)");
+    s_log_dump_busy = false;
+    vTaskDelete(NULL);
+}
+
+static void log_dump_start(uint8_t seq)
+{
+    if (s_log_dump_busy) {
+        ESP_LOGW(TAG, "log dump already running, request ignored");
+        return;
+    }
+    s_log_dump_busy = true;
+    if (xTaskCreate(log_dump_task, "log_dump", 3072, (void *)(uintptr_t)seq, 3, NULL) != pdPASS) {
+        s_log_dump_busy = false;
+        ESP_LOGE(TAG, "log dump task not started");
+    }
+}
+
 /* Config and theme lists share one layout, only the page differs. */
 static bool send_list_entry(uint8_t page, uint8_t seq, uint8_t mode, uint8_t index,
                             uint8_t total, uint8_t flags, const char *name)
@@ -1906,6 +1972,9 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
         name[n] = '\0';
         ESP_LOGI(TAG, "PC requested config %s (mode %u)", name, buffer[1]);
         if (s_cfg_select_cb) s_cfg_select_cb(buffer[1], name);
+    }
+    else if (cmd == HID_SYS_CMD_LOG_DUMP && bufsize >= 2) {
+        log_dump_start(buffer[1]);
     }
     else if (cmd == HID_SYS_CMD_THEME_LIST && bufsize >= 2) {
         if (s_theme_list_cb) s_theme_list_cb(buffer[1]);

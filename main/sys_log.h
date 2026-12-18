@@ -59,3 +59,8 @@ sys_log_cursor_t sys_log_cursor_start(void);
  * that case, so the caller can show a "older lines dropped" marker. */
 size_t sys_log_read(sys_log_cursor_t *cursor, char *out, size_t out_cap,
                      bool *dropped_out);
+
+/* Absolute offset the next byte will be written at (same scale as
+ * sys_log_cursor_t.pos) -- lets a reader take a fixed snapshot: read from
+ * sys_log_cursor_start() up to this, ignoring lines logged meanwhile. */
+uint32_t sys_log_write_pos(void);

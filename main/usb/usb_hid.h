@@ -112,6 +112,22 @@
 #define HID_SYS_CMD_THEME_SELECT 0x16
 #define HID_THEME_PAGE           0xF6
 
+/* PC -> ESP: send the device log (sys_log.h's 64KB ring buffer, the same
+ * lines as Settings' log viewer) to ESDeckPC to save as a file.
+ *   CMD_LOG_DUMP : [1] seq -- answered with HID_LOG_PAGE IN reports
+ * ESP -> PC (IN report, page HID_LOG_PAGE): [1] seq, [2] flags (HID_LOG_F_*),
+ * [3] n, [4 .. 4+n) log bytes (n <= HID_LOG_CHUNK; the last report may
+ * carry n = 0). The dump is what the buffer held when the request came in:
+ * lines logged while it's being sent aren't part of it. Sent by a task of
+ * its own; a request while one is still going is ignored (the PC times
+ * out and asks again). Older firmware ignores the command (no reply). */
+#define HID_SYS_CMD_LOG_DUMP     0x17
+#define HID_LOG_PAGE             0xF5
+#define HID_LOG_F_FIRST          0x01
+#define HID_LOG_F_LAST           0x02
+#define HID_LOG_F_DROPPED        0x04   /* the buffer had wrapped: the oldest lines are gone */
+#define HID_LOG_CHUNK            60
+
 /* Device identity (several ESDecks on one PC, see dev_info.h).
  *   CMD_NAME_GET : no payload -- answered with one HID_DEV_PAGE IN report
  *   CMD_NAME_SET : [1..] new name, NUL-terminated (ASCII, <= 16 chars) --

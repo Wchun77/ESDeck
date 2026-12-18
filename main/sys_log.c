@@ -77,6 +77,14 @@ void sys_log_init(void)
     s_orig_vprintf = esp_log_set_vprintf(log_vprintf);
 }
 
+uint32_t sys_log_write_pos(void)
+{
+    portENTER_CRITICAL(&s_lock);
+    uint32_t pos = s_write_pos;
+    portEXIT_CRITICAL(&s_lock);
+    return pos;
+}
+
 sys_log_cursor_t sys_log_cursor_start(void)
 {
     sys_log_cursor_t c;
