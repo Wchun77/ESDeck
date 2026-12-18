@@ -23,6 +23,7 @@
  * which needs a second tap since Windows may still be writing.
  * ----------------------------------------------------------------------- */
 static lv_obj_t *s_sub_lbl     = NULL;
+static lv_obj_t *s_restart_btn = NULL;
 static lv_obj_t *s_restart_lbl = NULL;
 static bool      s_armed       = false;
 
@@ -36,6 +37,7 @@ static void restarting(const char *why)
 {
     if (s_sub_lbl) lv_label_set_text(s_sub_lbl, why);
     if (s_restart_lbl) lv_label_set_text(s_restart_lbl, "Restarting...");
+    if (s_restart_btn) lv_obj_clear_flag(s_restart_btn, LV_OBJ_FLAG_CLICKABLE);   /* nothing left to tap */
     lv_timer_create(restart_now_cb, 500, NULL);
 }
 
@@ -128,6 +130,7 @@ static void show_msc_screen(void)
     lv_obj_set_style_radius(btn, 6, 0);
     lv_obj_add_event_cb(btn, restart_btn_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_clear_flag(btn, LV_OBJ_FLAG_PRESS_LOCK);
+    s_restart_btn = btn;
     s_restart_lbl = lv_label_create(btn);
     lv_label_set_text(s_restart_lbl, "Restart");
     lv_obj_set_style_text_color(s_restart_lbl, lv_color_hex(0xffffff), 0);
