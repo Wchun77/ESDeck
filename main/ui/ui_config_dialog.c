@@ -6,6 +6,7 @@
 #include "ui_canvas.h"
 #include "ui_mix.h"
 #include "ui_settings.h"
+#include "ui_theme.h"
 #include "ui_deck.h"
 #include "ui.h"
 #include "ui_ota_dialog.h"
@@ -61,6 +62,13 @@ typedef enum {
 } cfg_dialog_mode_t;
 
 static cfg_dialog_mode_t s_dialog_mode = CFG_DIALOG_DECK;
+
+/* Select Theme (ui_theme.h) reuses this dialog: same list / paging /
+ * Confirm, only the list and what Confirm does differ. Row 0 is Default. */
+#define THEME_DEFAULT_LABEL  "(Default)"
+static bool      s_theme_dlg  = false;
+static ui_mode_t s_theme_mode = UI_MODE_DECK;
+static cfg_dialog_mode_t dialog_mode_of(ui_mode_t m);
 
 /* -----------------------------------------------------------------------
  * Helpers
@@ -200,12 +208,54 @@ static void apply_config(cfg_dialog_mode_t mode, const char *fname)
     ui_settings_deck_reload();
 }
 
+/* Save the theme and rebuild the mode the same way a config switch does,
+ * so every side icon (and Deck's preloaded copies) is picked again. */
+static void apply_theme(ui_mode_t mode, const char *theme)
+{
+    if (!ui_theme_set(mode, theme)) return;
+    dialog_close();
+    switch (mode) {
+    case UI_MODE_MONITOR:  ui_settings_monitor_reload();  break;
+    case UI_MODE_MEDIA:    ui_settings_media_reload();    break;
+    case UI_MODE_TOUCHPAD: ui_settings_touchpad_reload(); break;
+    case UI_MODE_MIX:      ui_settings_mix_reload();      break;
+    default:               ui_settings_deck_reload();     break;
+    }
+}
+
+/* "(Default)" + every theme on the SD card, as a cfg_scan_result_t so the
+ * rest of the dialog doesn't know the difference. */
+static cfg_scan_result_t scan_themes(void)
+{
+    cfg_scan_result_t res = { .names = NULL, .count = 0 };
+    static char names[UI_THEME_MAX][UI_THEME_NAME_LEN];   /* LVGL thread only */
+    int n = ui_theme_scan(names, UI_THEME_MAX);
+
+    res.names = calloc((size_t)n + 1, sizeof(char *));
+    if (!res.names) return res;
+    res.names[res.count++] = strdup(THEME_DEFAULT_LABEL);
+    for (int i = 0; i < n; i++)
+        res.names[res.count++] = strdup(names[i]);
+    for (int i = 0; i < res.count; i++) {
+        if (!res.names[i]) {   /* OOM: give up cleanly */
+            cfg_scan_result_free(&res);
+            res.count = 0;
+            break;
+        }
+    }
+    return res;
+}
+
 static void confirm_cb(lv_event_t *e)
 {
     if (s_sel_idx < 0 || s_sel_idx >= s_scan.count) return;
     if (ui_ota_in_progress()) { dialog_close(); return; }   /* firmware update running */
 
     const char *fname = s_scan.names[s_sel_idx];
+    if (s_theme_dlg) {
+        apply_theme(s_theme_mode, s_sel_idx == 0 ? "" : fname);
+        return;
+    }
     ESP_LOGI("CFG_DLG", "switching config: %s", fname);
     apply_config(s_dialog_mode, fname);
 }
@@ -382,6 +432,7 @@ static cfg_scan_result_t scan_mode(cfg_dialog_mode_t mode)
 
 static void dialog_show_internal(cfg_dialog_mode_t mode)
 {
+    if (s_dialog) return;   /* already open */
     s_dialog_mode = mode;
 
     const char *cfg_dir = UI_DECK_CONFIG_PATH;
@@ -390,7 +441,10 @@ static void dialog_show_internal(cfg_dialog_mode_t mode)
      * just aliases of cfg_scan_result_t (see app_config.h), so each
      * mode's own _scan() return value assigns into s_scan directly --
      * no per-mode temp + manual field copy needed. */
-    switch (mode) {
+    if (s_theme_dlg) {
+        s_scan  = scan_themes();
+        cfg_dir = SD_PATH_ASSETS_SIDE_ICON;
+    } else switch (mode) {
     case CFG_DIALOG_CANVAS:
         /* filled in later by canvas_poll_cb() */
         if (!ui_canvas_request_config_list()) return;
@@ -509,6 +563,7 @@ static void dialog_show_internal(cfg_dialog_mode_t mode)
     else if (s_dialog_mode == CFG_DIALOG_TOUCHPAD) title_text = "Select Touchpad Config";
     else if (s_dialog_mode == CFG_DIALOG_CANVAS) title_text = "Select Canvas Config";
     else if (s_dialog_mode == CFG_DIALOG_MIX) title_text = "Select Mix Config";
+    if (s_theme_dlg) title_text = "Select Theme";
     lv_label_set_text(title_lbl, title_text);
     lv_obj_set_style_text_font(title_lbl, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(title_lbl, lv_color_hex(0xffffff), 0);
@@ -640,40 +695,66 @@ static void dialog_show_internal(cfg_dialog_mode_t mode)
         return;
     }
 
-    /* Pre-select the currently active config. */
-    load_active(s_dialog_mode, s_active_fname, sizeof(s_active_fname));
+    /* Pre-select the currently active config (or theme). */
+    if (s_theme_dlg) {
+        ui_theme_get(s_theme_mode, s_active_fname, sizeof(s_active_fname));
+        if (s_active_fname[0] == '\0')
+            snprintf(s_active_fname, sizeof(s_active_fname), "%s", THEME_DEFAULT_LABEL);
+    } else {
+        load_active(s_dialog_mode, s_active_fname, sizeof(s_active_fname));
+    }
     preselect_active();
     render_page();
 }
 
 void ui_deck_config_dialog_show(void)
 {
+    if (s_dialog) return;
+    s_theme_dlg = false;
     dialog_show_internal(CFG_DIALOG_DECK);
 }
 
 void ui_monitor_config_dialog_show(void)
 {
+    if (s_dialog) return;
+    s_theme_dlg = false;
     dialog_show_internal(CFG_DIALOG_MONITOR);
 }
 
 void ui_media_config_dialog_show(void)
 {
+    if (s_dialog) return;
+    s_theme_dlg = false;
     dialog_show_internal(CFG_DIALOG_MEDIA);
 }
 
 void ui_touchpad_config_dialog_show(void)
 {
+    if (s_dialog) return;
+    s_theme_dlg = false;
     dialog_show_internal(CFG_DIALOG_TOUCHPAD);
 }
 
 void ui_canvas_config_dialog_show(void)
 {
+    if (s_dialog) return;
+    s_theme_dlg = false;
     dialog_show_internal(CFG_DIALOG_CANVAS);
 }
 
 void ui_mix_config_dialog_show(void)
 {
+    if (s_dialog) return;
+    s_theme_dlg = false;
     dialog_show_internal(CFG_DIALOG_MIX);
+}
+
+void ui_theme_dialog_show(ui_mode_t mode)
+{
+    if (s_dialog || !ui_theme_supported(mode)) return;
+    s_theme_dlg  = true;
+    s_theme_mode = mode;
+    dialog_show_internal(dialog_mode_of(mode));
 }
 
 /* -----------------------------------------------------------------------

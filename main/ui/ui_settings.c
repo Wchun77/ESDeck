@@ -10,6 +10,7 @@
 #include "ui_mix.h"
 #include "ui_keyboard.h"
 #include "ui_img_pool.h"
+#include "ui_theme.h"
 #include "ui_log_view.h"
 #include "usb/usb_hid.h"
 #include "ui_toast.h"
@@ -119,7 +120,7 @@ static bool       s_gear_has_icon = false; /* true = gear shows side_icon image,
  * is currently active rather than being loaded once from a standalone file.
  * Both fields optional; empty just means "off" (gear shows its glyph, page
  * has a plain bg). */
-static char s_side_icon[UI_SETTINGS_SIDE_ICON_LEN];
+static char s_gear_path[UI_THEME_PATH_LEN];   /* resolved gear icon ("" = glyph), theme applied -- see ui_theme.h */
 static char s_bg_image[UI_SETTINGS_BG_LEN];
 
 /* Settings page bg image -- decoded lazily the first time the page is
@@ -484,6 +485,12 @@ static void item_config_cb(lv_event_t *e)
         ui_mix_config_dialog_show();
     else
         ui_deck_config_dialog_show();
+}
+
+/* Side icon theme of the current mode (ui_theme.h). */
+static void item_theme_cb(lv_event_t *e)
+{
+    ui_theme_dialog_show(s_mode);
 }
 
 /* -----------------------------------------------------------------------
@@ -1013,6 +1020,8 @@ static const setting_node_t s_keyboard_menu[] = {
 static const setting_node_t s_custom_menu[] = {
     /* Canvas: the config lives on the PC, picked in ESDeckPC. */
     { "Select Config",  SETTING_ACTION, SETMASK_ALL, item_config_cb, NULL, 0 },
+    /* Canvas: icons come from ESDeckPC, nothing to theme. */
+    { "Select Theme",   SETTING_ACTION, SETMASK_ALL & ~SETMASK_CANVAS, item_theme_cb, NULL, 0 },
     { "Boot Mode",      SETTING_CHOICE, SETMASK_ALL, NULL, NULL, 0, NULL, NULL, NULL, NULL,
       ui_settings_boot_mode_names, UI_BOOT_MODE_CHOICES,
       ui_settings_get_boot_mode_choice, ui_settings_set_boot_mode_choice },
@@ -1881,7 +1890,7 @@ static void gear_icon_clear(void)
 void ui_settings_set_external_appearance(const lv_img_dsc_t *gear_icon, const lv_img_dsc_t *bg)
 {
     /* Drop whatever file-based or external appearance is there. */
-    ui_settings_apply_appearance(NULL);
+    ui_settings_apply_appearance(UI_MODE_CANVAS, NULL);
     gear_icon_clear();
     settings_bg_release();
 
@@ -1910,7 +1919,7 @@ void ui_settings_set_external_appearance(const lv_img_dsc_t *gear_icon, const lv
     }
 }
 
-void ui_settings_apply_appearance(const ui_settings_appearance_t *appearance)
+void ui_settings_apply_appearance(ui_mode_t mode, const ui_settings_appearance_t *appearance)
 {
     static const ui_settings_appearance_t empty = { 0 };
     if (!appearance) appearance = &empty;
@@ -1919,8 +1928,19 @@ void ui_settings_apply_appearance(const ui_settings_appearance_t *appearance)
     if (s_gear_ext) gear_icon_clear();
     if (s_bg_ext)   settings_bg_release();
 
-    /* ---- gear sidebar icon ---- */
-    if (strcmp(appearance->side_icon, s_side_icon) != 0) {
+    /* ---- gear sidebar icon ----
+     * Theme's <theme>_setting.png first, then the config's own side_icon
+     * (ui_theme.h). Compared by the resolved file, so a theme change with
+     * the same config still swaps the image. */
+    char gear_path[UI_THEME_PATH_LEN];
+    if (!ui_theme_icon_path(mode, appearance->side_icon, UI_THEME_MARKER_KEY,
+                            gear_path, sizeof(gear_path))) {
+        gear_path[0] = '\0';
+        if (appearance->side_icon[0])
+            ESP_LOGW("SETTINGS", "side_icon set but not found: %s (falling back to glyph)",
+                     appearance->side_icon);
+    }
+    if (strcmp(gear_path, s_gear_path) != 0) {
         if (s_gear_has_icon) {
             /* Custom icon is gear_btn's child 1 (child 0 is the glyph
              * label created once in ui_settings_build()). */
@@ -1929,25 +1949,16 @@ void ui_settings_apply_appearance(const ui_settings_appearance_t *appearance)
             s_gear_has_icon = false;
         }
 
-        snprintf(s_side_icon, sizeof(s_side_icon), "%s", appearance->side_icon);
+        snprintf(s_gear_path, sizeof(s_gear_path), "%s", gear_path);
 
-        if (s_side_icon[0] != '\0') {
-            char icon_path[sizeof("S:") + sizeof(SD_PATH_ASSETS_SIDE_ICON) + 1 + UI_SETTINGS_SIDE_ICON_LEN];
-            snprintf(icon_path, sizeof(icon_path), "S:%s/%s", SD_PATH_ASSETS_SIDE_ICON, s_side_icon);
+        if (s_gear_path[0] != '\0') {
+            if (s_gear_glyph) lv_obj_add_flag(s_gear_glyph, LV_OBJ_FLAG_HIDDEN);
 
-            FILE *f = fopen(icon_path + 2, "r");
-            if (f) {
-                fclose(f);
-                if (s_gear_glyph) lv_obj_add_flag(s_gear_glyph, LV_OBJ_FLAG_HIDDEN);
-
-                lv_obj_t *img = lv_img_create(s_gear_btn);
-                lv_img_set_src(img, icon_path);
-                lv_obj_center(img);
-                lv_obj_set_style_clip_corner(s_gear_btn, true, 0);
-                s_gear_has_icon = true;
-            } else {
-                ESP_LOGW("SETTINGS", "side_icon set but not found: %s (falling back to glyph)", icon_path);
-            }
+            lv_obj_t *img = lv_img_create(s_gear_btn);
+            lv_img_set_src(img, s_gear_path);
+            lv_obj_center(img);
+            lv_obj_set_style_clip_corner(s_gear_btn, true, 0);
+            s_gear_has_icon = true;
         }
 
         if (!s_gear_has_icon && s_gear_glyph)
@@ -1975,7 +1986,7 @@ lv_obj_t *ui_settings_build(lv_obj_t *scr, lv_obj_t *gear_btn)
      * active config's own "settings" object via ui_settings_apply_appearance()
      * right after this returns (see my_ui_init()), so this just starts
      * from the plain-glyph/no-bg default. */
-    s_side_icon[0] = '\0';
+    s_gear_path[0] = '\0';
     s_bg_image[0]  = '\0';
 
     /* Page shell: same size/position/base color as create_page() in

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "ui_settings.h"   /* ui_mode_t */
 
 /* Select Config dialog, one per mode -- the *.json files under that mode's
  * config folder. On confirm each saves the selection to NVS and calls its
@@ -22,6 +23,11 @@ void ui_touchpad_config_dialog_show(void);
  * PC switches to it (its own selection follows) and resends the pages. */
 void ui_canvas_config_dialog_show(void);
 void ui_mix_config_dialog_show(void);
+
+/* Same dialog, Select Theme: "(Default)" + the side icon themes on the SD
+ * card (ui_theme.h). On confirm saves mode's theme to NVS and reloads the
+ * mode like a config switch. Not for Canvas. */
+void ui_theme_dialog_show(ui_mode_t mode);
 
 /* ESDeckPC's Device > Config menu (HID_SYS_CMD_CFG_*), LVGL thread only.
  * send_list: the current mode's configs go out as HID_CFG_PAGE reports,

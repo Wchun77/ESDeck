@@ -785,7 +785,7 @@ void ui_canvas_enter(lv_obj_t *sidebar)
     s_batch_open  = false;
     s_touch_down  = false;
 
-    ui_settings_apply_appearance(NULL);   /* Settings: plain look in this mode */
+    ui_settings_apply_appearance(UI_MODE_CANVAS, NULL);   /* Settings: plain look in this mode */
 
     /* Sidebar: page buttons above the gear */
     s_sb_cont = make_plain(sidebar);

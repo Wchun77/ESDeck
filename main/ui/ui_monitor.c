@@ -3,6 +3,7 @@
 #include "ui_img_pool.h"
 #include "ui_monitor_config.h"
 #include "ui_settings.h"
+#include "ui_theme.h"
 #include "ui.h"
 #include "sys_clock.h"
 #include "usb/usb_hid.h"
@@ -916,7 +917,7 @@ static void monitor_enter_common(lv_obj_t *sidebar, const monitor_cfg_t *cfg, in
 
     /* Settings' own bg/icon follows whichever Monitor config is active --
      * same "settings" object convention as this config's own "clock". */
-    if (!s_embedded) ui_settings_apply_appearance(&s_mon_cfg.settings);
+    if (!s_embedded) ui_settings_apply_appearance(UI_MODE_MONITOR, &s_mon_cfg.settings);
 
     /* Clamp to array bounds just in case */
     if (s_total_pages > MON_TOTAL_PAGE_MAX)
@@ -951,12 +952,10 @@ static void monitor_enter_common(lv_obj_t *sidebar, const monitor_cfg_t *cfg, in
          * ui_monitor_config.h. Falls back to the page name text otherwise. */
         bool has_icon = false;
         if (side_icon[0] != '\0') {
-            char icon_path[MON_CFG_ICON_LEN + 24];
-            ui_monitor_config_icon_path(side_icon, icon_path, sizeof(icon_path));
-
-            FILE *f = fopen(icon_path + 2, "r");
-            if (f) {
-                fclose(f);
+            /* Theme first, then the config's own file (ui_theme.h). */
+            char icon_path[UI_THEME_PATH_LEN];
+            if (ui_theme_icon_path(UI_MODE_MONITOR, side_icon, NULL,
+                                   icon_path, sizeof(icon_path))) {
                 lv_obj_t *img = lv_img_create(btn);
                 lv_img_set_src(img, icon_path);
                 lv_obj_center(img);
@@ -964,7 +963,7 @@ static void monitor_enter_common(lv_obj_t *sidebar, const monitor_cfg_t *cfg, in
                 ESP_LOGI(TAG, "sidebar page %d '%s' icon: %s", i, name, icon_path);
             } else {
                 ESP_LOGW(TAG, "sidebar page %d '%s' side_icon set but not found: %s (falling back to text)",
-                         i, name, icon_path);
+                         i, name, side_icon);
             }
         }
 

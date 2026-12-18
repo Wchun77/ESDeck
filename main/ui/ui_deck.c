@@ -1,6 +1,7 @@
 #include "ui_deck.h"
 #include "ui_img_pool.h"
 #include "ui_settings.h"
+#include "ui_theme.h"
 #include "ui.h"
 #include "usb/usb_hid.h"
 #include "ui_toast.h"
@@ -349,7 +350,7 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
     /* Settings' own bg/icon follows whichever Deck config is active --
      * same "settings" object convention as Monitor's fixed Clock page.
      * Embedded in Mix (sidebar == NULL): Mix's own settings apply. */
-    if (sidebar) ui_settings_apply_appearance(&s_cfg.settings);
+    if (sidebar) ui_settings_apply_appearance(UI_MODE_DECK, &s_cfg.settings);
 
     s_deck_root = lv_obj_create(lv_scr_act());
     lv_obj_set_size(s_deck_root, SCREEN_W, SCREEN_H);
@@ -406,16 +407,11 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
         bool has_icon = false;
         const char *side_icon = s_cfg.pages[i].side_icon;
         if (side_icon[0] != '\0') {
-            char icon_path[sizeof("S:") + sizeof(SD_PATH_ASSETS_SIDE_ICON) + 1 + UI_DECK_CONFIG_SIDE_ICON_LEN];
-            snprintf(icon_path, sizeof(icon_path), "S:%s/%s",
-                     SD_PATH_ASSETS_SIDE_ICON, side_icon);
-
-            lv_img_dsc_t *cached = ui_img_pool_find(icon_path);
-            bool usable = (cached != NULL);
-            if (!usable) {
-                FILE *f = fopen(icon_path + 2, "r");
-                if (f) { fclose(f); usable = true; }
-            }
+            /* Theme first, then the config's own file (ui_theme.h). */
+            char icon_path[UI_THEME_PATH_LEN];
+            bool usable = ui_theme_icon_path(UI_MODE_DECK, side_icon, NULL,
+                                             icon_path, sizeof(icon_path));
+            lv_img_dsc_t *cached = usable ? ui_img_pool_find(icon_path) : NULL;
 
             if (usable) {
                 const void *src = cached ? (const void *)cached
@@ -426,7 +422,7 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
                 has_icon = true;
             } else {
                 ESP_LOGW("DECK", "sidebar page %d '%s' side_icon set but not found: %s (falling back to text)",
-                         i, s_cfg.pages[i].name, icon_path);
+                         i, s_cfg.pages[i].name, side_icon);
             }
         }
 
@@ -578,14 +574,11 @@ void ui_deck_preload_icons(const deck_cfg_t *cfg)
         }
 
         if (cfg->pages[p].side_icon[0]) {
-            char path[sizeof("S:") + sizeof(SD_PATH_ASSETS_SIDE_ICON) + 1 + UI_DECK_CONFIG_SIDE_ICON_LEN];
-            snprintf(path, sizeof(path), "S:%s/%s",
-                     SD_PATH_ASSETS_SIDE_ICON, cfg->pages[p].side_icon);
-            FILE *f = fopen(path + 2, "r");
-            if (f) {
-                fclose(f);
+            /* Same pick as the sidebar build, so it's a pool hit there. */
+            char path[UI_THEME_PATH_LEN];
+            if (ui_theme_icon_path(UI_MODE_DECK, cfg->pages[p].side_icon, NULL,
+                                   path, sizeof(path)))
                 ui_img_pool_decode(path);
-            }
         }
     }
 

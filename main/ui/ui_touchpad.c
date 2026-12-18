@@ -1,6 +1,7 @@
 #include "ui_touchpad.h"
 #include "ui.h"
 #include "ui_settings.h"
+#include "ui_theme.h"
 #include "ui_img_pool.h"
 #include "ui_keyboard.h"
 #include "usb/usb_hid.h"
@@ -1125,21 +1126,20 @@ static lv_obj_t *make_plain_obj(lv_obj_t *parent)
     return o;
 }
 
-/* Put assets/side_icons/<file> on btn if the file exists (same handling as
- * the gear's side_icon in ui_settings_apply_appearance()). */
-static bool add_side_icon(lv_obj_t *btn, const char *file)
+/* Put the side icon for file on btn if there is one (same handling as the
+ * gear's side_icon in ui_settings_apply_appearance()). Touchpad's theme
+ * first, then file itself (ui_theme.h); fixed_key is for buttons that are
+ * always there (the keyboard button) and may be themed with no file. */
+static bool add_side_icon(lv_obj_t *btn, const char *file, const char *fixed_key)
 {
-    if (!file || !file[0]) return false;
+    if ((!file || !file[0]) && !fixed_key) return false;
 
-    char icon_path[sizeof("S:") + sizeof(SD_PATH_ASSETS_SIDE_ICON) + 1 + UI_SETTINGS_SIDE_ICON_LEN];
-    snprintf(icon_path, sizeof(icon_path), "S:%s/%s", SD_PATH_ASSETS_SIDE_ICON, file);
-
-    FILE *f = fopen(icon_path + 2, "r");   /* skip the "S:" LVGL drive letter */
-    if (!f) {
-        ESP_LOGW(TAG, "icon not found: %s (falling back to text)", icon_path);
+    char icon_path[UI_THEME_PATH_LEN];
+    if (!ui_theme_icon_path(UI_MODE_TOUCHPAD, file, fixed_key, icon_path, sizeof(icon_path))) {
+        if (file && file[0])
+            ESP_LOGW(TAG, "icon not found: %s (falling back to text)", file);
         return false;
     }
-    fclose(f);
 
     lv_obj_t *img = lv_img_create(btn);
     lv_img_set_src(img, icon_path);
@@ -1203,7 +1203,7 @@ static void build_hotkeys(lv_obj_t *sidebar)
         lv_obj_clear_flag(btn, LV_OBJ_FLAG_PRESS_LOCK);
         lv_obj_add_event_cb(btn, hotkey_cb, LV_EVENT_ALL, (void *)(intptr_t)i);
 
-        if (!add_side_icon(btn, hk->icon)) {
+        if (!add_side_icon(btn, hk->icon, NULL)) {
             lv_obj_t *lbl = lv_label_create(btn);
             lv_label_set_text(lbl, hk->label[0] ? hk->label : "?");
             lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
@@ -1261,7 +1261,8 @@ static void build_sidebar(lv_obj_t *sidebar)
     /* keyboard_icon from config, same handling as the gear's side_icon
      * (ui_settings_apply_appearance()): image if the file exists, else
      * the keyboard glyph. */
-    if (!add_side_icon(kb_btn, s_cfg.keyboard_icon)) {
+    if (!add_side_icon(kb_btn, s_cfg.keyboard_icon,
+                       s_cfg.keyboard_icon[0] ? NULL : UI_THEME_KEYBOARD_KEY)) {
         lv_obj_t *kb_lbl = lv_label_create(kb_btn);
         lv_label_set_text(kb_lbl, LV_SYMBOL_KEYBOARD);
         lv_obj_set_style_text_font(kb_lbl, &lv_font_montserrat_24, 0);
@@ -1527,7 +1528,7 @@ static void touchpad_enter_common(lv_obj_t *sidebar, const ui_touchpad_config_t 
         s_cfg = *cfg;
     } else {
         ui_touchpad_config_load(&s_cfg);
-        ui_settings_apply_appearance(&s_cfg.settings);
+        ui_settings_apply_appearance(UI_MODE_TOUCHPAD, &s_cfg.settings);
     }
 
     prefs_load();                    /* before the sidebar: Sidebar pref picks its middle */

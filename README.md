@@ -42,6 +42,7 @@ ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起�
 - **Storage 模式**：把 SD 卡當成 USB 隨身碟掛到 PC，直接在 PC 上編輯設定檔和圖片
 - **韌體更新**：可以從 SD 卡更新，也可以透過 ESDeckPC 走 USB 更新（見下方「更新韌體」）
 - **自動關背光**：PC 睡眠或關機時（USB suspend）自動關背光，PC 開機或喚醒時重新打開；背光關著時碰螢幕會暫時亮起。只關背光，不讓 ESP32 休眠
+- **側欄 icon 主題**：每個模式（Canvas 除外）可以在 Settings > Select Theme 各自選一套 icon，只換 side icon，不換背景（見下方「側欄 icon 主題」）
 - **開機動畫**：可以自訂，從 SD 卡讀取 JPEG 序列幀
 - **螢幕旋轉**：可以設定 0 度或 180 度
 - **裝置上的 Log 檢視**：所有 `ESP_LOG` 都會另外存一份在 64KB 的環形緩衝區，不接序列埠也能在裝置上查看
@@ -62,7 +63,7 @@ ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起�
 │   └── mix/           Mix 設定檔
 ├── assets/
 │   ├── icons/         Deck 按鈕的 icon
-│   ├── side_icons/    側欄 icon（64×64 PNG）
+│   ├── side_icons/    側欄 icon（64×64 PNG），主題以「前綴_名稱.png」命名
 │   ├── backgrounds/   背景圖
 │   ├── boot/          自訂開機動畫（frame_0000.jpg、frame_0001.jpg…）
 │   └── fonts/bin/     預先轉好的 LVGL 字型（lv_font_conv --format bin）
@@ -73,6 +74,18 @@ ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起�
 ```
 
 字型只支援預先轉換好的 `.bin` 格式，不支援在裝置上直接讀 `.ttf`。原因寫在 `main/app_config.h` 的註解裡。
+
+## 側欄 icon 主題
+
+主題只是 icon 檔名的前綴，不需要額外的設定檔，設定檔的格式也不用改。
+
+- **哪些主題可以選**：`assets/side_icons/` 裡只要有 `<前綴>_setting.png`，這個前綴就是一個主題。例如有 `work_setting.png`，就會出現 `work` 主題。
+- **目前用哪個主題**：每個模式各自存在 NVS（`deck_theme`、`mon_theme`、`media_theme`、`tpad_theme`、`mix_theme`）。沒選過就是 Default，完全照設定檔寫的圖顯示。切換設定檔不會改變主題。
+- **頁面、快捷鍵這類 icon**：設定檔寫的檔名如果以某個主題前綴開頭，例如 `zelda_clock.png`，套用 `work` 主題時就會改找 `work_clock.png`；找不到就用原本的 `zelda_clock.png`。檔名不是以主題前綴開頭的，例如 `BLE.png`，不會套主題。
+- **齒輪**：固定找 `<主題>_setting.png`。Touchpad 的鍵盤按鈕在設定檔沒寫 `keyboard_icon` 時，會找 `<主題>_keyboard.png`。
+- **Mix**：用 Mix 自己的主題，跟頁面原本屬於哪個模式無關。
+
+新增一套主題，只要把同一套前綴的 icon 放進 `assets/side_icons/` 就好，記得一定要有 `<前綴>_setting.png`。
 
 ## 建置與燒錄
 

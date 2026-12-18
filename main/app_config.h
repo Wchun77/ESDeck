@@ -168,6 +168,12 @@
 #define CFG_NVS_KEY_MEDIA     "media_cfg"
 #define CFG_NVS_KEY_TOUCHPAD  "tpad_cfg"
 #define CFG_NVS_KEY_MIX       "mix_cfg"
+/* Side icon theme per mode ("" / missing = Default), see ui/ui_theme.h. */
+#define CFG_NVS_KEY_THEME_DECK      "deck_theme"
+#define CFG_NVS_KEY_THEME_MONITOR   "mon_theme"
+#define CFG_NVS_KEY_THEME_MEDIA     "media_theme"
+#define CFG_NVS_KEY_THEME_TOUCHPAD  "tpad_theme"
+#define CFG_NVS_KEY_THEME_MIX       "mix_theme"
 #define CFG_NVS_KEY_BOOT_MODE "boot_mode"   /* 0 = Auto (last used mode), 1 + ui_mode_t = that mode */
 #define CFG_NVS_KEY_LAST_MODE "last_mode"   /* ui_mode_t last switched to, for Boot Mode = Auto */
 #define CFG_NVS_KEY_KB_ZHUYIN "kb_zhuyin"   /* "1" = mini keyboard shows Zhuyin on the keys */

@@ -2,6 +2,7 @@
 #include "lvgl_port.h"
 #include "ui.h"
 #include "ui_settings.h"
+#include "ui_theme.h"
 #include "ui_img_pool.h"
 #include "ui_deck.h"
 #include "ui_monitor.h"
@@ -411,15 +412,12 @@ static void build_sidebar(lv_obj_t *sidebar)
 
         bool has_icon = false;
         if (e->side_icon[0]) {
-            char path[sizeof("S:") + sizeof(SD_PATH_ASSETS_SIDE_ICON) + 1 + MIX_ICON_LEN];
-            snprintf(path, sizeof(path), "S:%s/%s", SD_PATH_ASSETS_SIDE_ICON, e->side_icon);
-            lv_img_dsc_t *cached = ui_img_pool_find(path);
-            if (!cached) {
-                FILE *f = fopen(path + 2, "r");
-                if (f) {
-                    fclose(f);
-                    cached = ui_img_pool_decode(path);
-                }
+            /* Mix's own theme, whatever mode the page came from (ui_theme.h). */
+            char path[UI_THEME_PATH_LEN];
+            lv_img_dsc_t *cached = NULL;
+            if (ui_theme_icon_path(UI_MODE_MIX, e->side_icon, NULL, path, sizeof(path))) {
+                cached = ui_img_pool_find(path);
+                if (!cached) cached = ui_img_pool_decode(path);
             }
             if (cached) {
                 lv_obj_t *img = lv_img_create(btn);
@@ -427,7 +425,7 @@ static void build_sidebar(lv_obj_t *sidebar)
                 lv_obj_center(img);
                 has_icon = true;
             } else {
-                ESP_LOGW(TAG, "page %d side_icon not found: %s (text instead)", i + 1, path);
+                ESP_LOGW(TAG, "page %d side_icon not found: %s (text instead)", i + 1, e->side_icon);
             }
         }
         if (!has_icon) {
@@ -454,7 +452,7 @@ void ui_mix_enter(lv_obj_t *sidebar)
     s_cur = s_built = -1;
 
     bool loaded = mix_config_load(&s_cfg);
-    ui_settings_apply_appearance(&s_cfg.settings);
+    ui_settings_apply_appearance(UI_MODE_MIX, &s_cfg.settings);
 
     ui_img_pool_reserve(MIX_POOL_CAP);
     s_active = true;

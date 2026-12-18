@@ -115,7 +115,10 @@ void ui_settings_mix_reload(void);
  * Settings isn't currently selected -- the background is still applied
  * lazily on next ui_settings_select(), only the "which file" bookkeeping
  * updates immediately. */
-void ui_settings_apply_appearance(const ui_settings_appearance_t *appearance);
+/* mode: whose side icon theme the gear follows (ui_theme.h) -- the gear
+ * is always "<theme>_setting.png" when that mode has a theme, even with no
+ * config at all. UI_MODE_CANVAS = no theme. */
+void ui_settings_apply_appearance(ui_mode_t mode, const ui_settings_appearance_t *appearance);
 
 /* Same as ui_settings_apply_appearance(), but with ready-made images
  * instead of SD file names -- Canvas mode, whose look comes from ESDeckPC.

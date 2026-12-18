@@ -812,7 +812,7 @@ static void media_enter_common(lv_obj_t *sidebar, const ui_media_config_t *cfg)
         s_media_cfg = *cfg;
     } else {
         ui_media_config_load(&s_media_cfg);
-        ui_settings_apply_appearance(&s_media_cfg.settings);
+        ui_settings_apply_appearance(UI_MODE_MEDIA, &s_media_cfg.settings);
         build_sidebar_bar(sidebar);
     }
     build_player_card(scr);
