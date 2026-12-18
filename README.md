@@ -63,7 +63,7 @@ ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起�
 │   └── mix/           Mix 設定檔
 ├── assets/
 │   ├── icons/         Deck 按鈕的 icon
-│   ├── side_icons/    側欄 icon（64×64 PNG），主題以「前綴_名稱.png」命名
+│   ├── side_icons/    側欄 icon（64×64 PNG），主題 icon 以「主題_頁面名稱.png」命名
 │   ├── backgrounds/   背景圖
 │   ├── boot/          自訂開機動畫（frame_0000.jpg、frame_0001.jpg…）
 │   └── fonts/bin/     預先轉好的 LVGL 字型（lv_font_conv --format bin）
@@ -77,15 +77,16 @@ ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起�
 
 ## 側欄 icon 主題
 
-主題只是 icon 檔名的前綴，不需要額外的設定檔，設定檔的格式也不用改。
+主題 icon 依頁面名稱命名，不需要額外的設定檔，設定檔的格式也不用改。設定檔裡的 `side_icon` 就是 Default 時顯示的圖。
 
 - **哪些主題可以選**：`assets/side_icons/` 裡只要有 `<前綴>_setting.png`，這個前綴就是一個主題。例如有 `work_setting.png`，就會出現 `work` 主題。
 - **目前用哪個主題**：每個模式各自存在 NVS（`deck_theme`、`mon_theme`、`media_theme`、`tpad_theme`、`mix_theme`）。沒選過就是 Default，完全照設定檔寫的圖顯示。切換設定檔不會改變主題。
-- **頁面、快捷鍵這類 icon**：設定檔寫的檔名如果以某個主題前綴開頭，例如 `zelda_clock.png`，套用 `work` 主題時就會改找 `work_clock.png`；找不到就用原本的 `zelda_clock.png`。檔名不是以主題前綴開頭的，例如 `BLE.png`，不會套主題。
+- **側欄頁面**：套用 `work` 主題時找 `work_<頁面名稱>.png`，例如頁面 `ble` 找 `work_ble.png`；找不到就用設定檔的 `side_icon`，再找不到就顯示文字。設定檔沒寫 `side_icon` 的頁面，有主題圖也會顯示。Monitor 的時鐘頁名稱是 `Clock`。頁面改名的話，主題圖也要跟著改名。
+- **Touchpad 快捷鍵 icon**：不套主題，一律照設定檔。
 - **齒輪**：固定找 `<主題>_setting.png`。Touchpad 的鍵盤按鈕在設定檔沒寫 `keyboard_icon` 時，會找 `<主題>_keyboard.png`。
 - **Mix**：用 Mix 自己的主題，跟頁面原本屬於哪個模式無關。
 
-新增一套主題，只要把同一套前綴的 icon 放進 `assets/side_icons/` 就好，記得一定要有 `<前綴>_setting.png`。
+新增一套主題，只要把 `<主題>_<頁面名稱>.png` 放進 `assets/side_icons/` 就好，記得一定要有 `<主題>_setting.png`。
 
 ## 建置與燒錄
 

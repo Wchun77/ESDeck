@@ -411,11 +411,13 @@ static void build_sidebar(lv_obj_t *sidebar)
         s_sidebar_btns[i] = btn;
 
         bool has_icon = false;
-        if (e->side_icon[0]) {
-            /* Mix's own theme, whatever mode the page came from (ui_theme.h). */
+        {
+            /* Mix's own theme, whatever mode the page came from: the theme's
+             * <theme>_<page name>.png first, then the config's own file
+             * (ui_theme.h). */
             char path[UI_THEME_PATH_LEN];
             lv_img_dsc_t *cached = NULL;
-            if (ui_theme_icon_path(UI_MODE_MIX, e->side_icon, NULL, path, sizeof(path))) {
+            if (ui_theme_icon_path(UI_MODE_MIX, e->side_icon, e->label, path, sizeof(path))) {
                 cached = ui_img_pool_find(path);
                 if (!cached) cached = ui_img_pool_decode(path);
             }
@@ -424,7 +426,7 @@ static void build_sidebar(lv_obj_t *sidebar)
                 lv_img_set_src(img, cached);
                 lv_obj_center(img);
                 has_icon = true;
-            } else {
+            } else if (e->side_icon[0]) {
                 ESP_LOGW(TAG, "page %d side_icon not found: %s (text instead)", i + 1, e->side_icon);
             }
         }

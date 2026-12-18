@@ -15,9 +15,6 @@ static const char *TAG = "THEME";
 
 /* Shared with Deck's boot preload task: copy in / out under the lock. */
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
-static char s_prefix[UI_THEME_MAX][UI_THEME_NAME_LEN];
-static int  s_prefix_count = 0;
-static bool s_scanned      = false;
 static char s_theme[MODE_SLOTS][UI_THEME_NAME_LEN];
 static bool s_theme_loaded[MODE_SLOTS];
 
@@ -121,44 +118,11 @@ int ui_theme_scan(char names[][UI_THEME_NAME_LEN], int max)
     }
     qsort(found, (size_t)n, UI_THEME_NAME_LEN, cmp_name);
 
-    taskENTER_CRITICAL(&s_lock);
-    memcpy(s_prefix, found, sizeof(found));
-    s_prefix_count = n;
-    s_scanned = true;
-    taskEXIT_CRITICAL(&s_lock);
-
     ESP_LOGI(TAG, "%d theme(s) found", n);
     int out = 0;
     for (int i = 0; i < n && out < max; i++, out++)
         memcpy(names[out], found[i], UI_THEME_NAME_LEN);
     return out;
-}
-
-/* Length of the longest known theme prefix that file starts with (followed
- * by '_' and at least one more char), 0 if none. */
-static size_t theme_prefix_len(const char *file)
-{
-    bool scanned;
-    taskENTER_CRITICAL(&s_lock);
-    scanned = s_scanned;
-    taskEXIT_CRITICAL(&s_lock);
-    if (!scanned) ui_theme_scan(NULL, 0);
-
-    char prefix[UI_THEME_MAX][UI_THEME_NAME_LEN];
-    int  count;
-    taskENTER_CRITICAL(&s_lock);
-    memcpy(prefix, s_prefix, sizeof(prefix));
-    count = s_prefix_count;
-    taskEXIT_CRITICAL(&s_lock);
-
-    size_t best = 0;
-    for (int i = 0; i < count; i++) {
-        size_t plen = strlen(prefix[i]);
-        if (plen > best && strncasecmp(file, prefix[i], plen) == 0 &&
-            file[plen] == '_' && file[plen + 1] != '\0')
-            best = plen;
-    }
-    return best;
 }
 
 /* ---- picking an icon ---- */
@@ -179,38 +143,25 @@ static bool make_path(const char *file, char *out, size_t out_size)
     return n > 0 && (size_t)n < out_size;
 }
 
-static bool try_themed(const char *theme, const char *rest, char *out, size_t out_size)
+static bool try_themed(const char *theme, const char *key, char *out, size_t out_size)
 {
     char name[UI_THEME_FILE_LEN];
-    int n = snprintf(name, sizeof(name), "%s_%s", theme, rest);
+    int n = snprintf(name, sizeof(name), "%s_%s.png", theme, key);
     if (n <= 0 || (size_t)n >= sizeof(name)) return false;
     return make_path(name, out, out_size) && icon_exists(out);
 }
 
-bool ui_theme_icon_path(ui_mode_t mode, const char *file, const char *fixed_key,
+bool ui_theme_icon_path(ui_mode_t mode, const char *file, const char *key,
                         char *out, size_t out_size)
 {
     if (!out || out_size == 0) return false;
     out[0] = '\0';
     if (!file) file = "";
 
-    char theme[UI_THEME_NAME_LEN];
-    ui_theme_get(mode, theme, sizeof(theme));
-
-    if (theme[0]) {
-        if (fixed_key && fixed_key[0]) {
-            char rest[UI_THEME_NAME_LEN];
-            snprintf(rest, sizeof(rest), "%s.png", fixed_key);
-            if (try_themed(theme, rest, out, out_size)) return true;
-        }
-        if (file[0]) {
-            size_t plen = theme_prefix_len(file);
-            /* Already this theme's own icon: nothing to swap, the config's
-             * file below is the right one. */
-            bool same = plen == strlen(theme) && strncasecmp(file, theme, plen) == 0;
-            if (plen && !same && try_themed(theme, file + plen + 1, out, out_size))
-                return true;
-        }
+    if (key && key[0]) {
+        char theme[UI_THEME_NAME_LEN];
+        ui_theme_get(mode, theme, sizeof(theme));
+        if (theme[0] && try_themed(theme, key, out, out_size)) return true;
     }
 
     if (file[0] && make_path(file, out, out_size) && icon_exists(out))

@@ -406,10 +406,11 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
          * pool missed it (e.g. pool was full at preload time). */
         bool has_icon = false;
         const char *side_icon = s_cfg.pages[i].side_icon;
-        if (side_icon[0] != '\0') {
-            /* Theme first, then the config's own file (ui_theme.h). */
+        {
+            /* Theme's <theme>_<page name>.png first, then the config's own
+             * file (ui_theme.h). */
             char icon_path[UI_THEME_PATH_LEN];
-            bool usable = ui_theme_icon_path(UI_MODE_DECK, side_icon, NULL,
+            bool usable = ui_theme_icon_path(UI_MODE_DECK, side_icon, s_cfg.pages[i].name,
                                              icon_path, sizeof(icon_path));
             lv_img_dsc_t *cached = usable ? ui_img_pool_find(icon_path) : NULL;
 
@@ -420,7 +421,7 @@ void ui_deck_build(lv_obj_t *sidebar, deck_cfg_t *cfg)
                 lv_img_set_src(img, src);
                 lv_obj_center(img);
                 has_icon = true;
-            } else {
+            } else if (side_icon[0] != '\0') {
                 ESP_LOGW("DECK", "sidebar page %d '%s' side_icon set but not found: %s (falling back to text)",
                          i, s_cfg.pages[i].name, side_icon);
             }
@@ -548,7 +549,7 @@ void ui_deck_preload_icons(const deck_cfg_t *cfg)
     int bg_count   = 0;
     for (int p = 0; p < cfg->page_count; p++) {
         if (cfg->pages[p].bg_image[0]) bg_count++;
-        if (cfg->pages[p].side_icon[0]) icon_count++;
+        icon_count++;   /* sidebar icon: the config's or a theme's <theme>_<page name>.png */
         icon_count += shown_buttons(&cfg->pages[p]);
     }
 
@@ -573,10 +574,10 @@ void ui_deck_preload_icons(const deck_cfg_t *cfg)
             ui_img_pool_decode(path);
         }
 
-        if (cfg->pages[p].side_icon[0]) {
+        {
             /* Same pick as the sidebar build, so it's a pool hit there. */
             char path[UI_THEME_PATH_LEN];
-            if (ui_theme_icon_path(UI_MODE_DECK, cfg->pages[p].side_icon, NULL,
+            if (ui_theme_icon_path(UI_MODE_DECK, cfg->pages[p].side_icon, cfg->pages[p].name,
                                    path, sizeof(path)))
                 ui_img_pool_decode(path);
         }
