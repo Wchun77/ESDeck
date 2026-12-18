@@ -644,6 +644,35 @@ static void on_pc_cfg_select(uint8_t mode, const char *name)
     if (lvgl_port_async_call(pc_cfg_select_async, sel) != LV_RES_OK) free(sel);
 }
 
+/* PC -> ESP theme list / select (HID_SYS_CMD_THEME_*): same hop, then
+ * ui_config_dialog.c does what the Select Theme dialog does. name "" =
+ * Default. */
+static void pc_theme_list_async(void *arg)
+{
+    ui_theme_pc_send_list((uint8_t)(uintptr_t)arg);
+}
+
+static void on_pc_theme_list(uint8_t seq)
+{
+    lvgl_port_async_call(pc_theme_list_async, (void *)(uintptr_t)seq);
+}
+
+static void pc_theme_select_async(void *arg)
+{
+    pc_cfg_select_t *sel = arg;
+    ui_theme_pc_select(sel->mode, sel->name);
+    free(sel);
+}
+
+static void on_pc_theme_select(uint8_t mode, const char *name)
+{
+    pc_cfg_select_t *sel = malloc(sizeof(*sel));
+    if (!sel) return;
+    sel->mode = mode;
+    snprintf(sel->name, sizeof(sel->name), "%s", name);
+    if (lvgl_port_async_call(pc_theme_select_async, sel) != LV_RES_OK) free(sel);
+}
+
 static void item_mode_to_deck_cb(lv_event_t *e)    { (void)e; switch_to_mode(UI_MODE_DECK); }
 static void item_mode_to_monitor_cb(lv_event_t *e) { (void)e; switch_to_mode(UI_MODE_MONITOR); }
 static void item_mode_to_media_cb(lv_event_t *e)   { (void)e; switch_to_mode(UI_MODE_MEDIA); }
@@ -2065,6 +2094,7 @@ lv_obj_t *ui_settings_build(lv_obj_t *scr, lv_obj_t *gear_btn)
     usb_hid_set_conn_cb(hid_conn_cb);
     usb_hid_set_mode_set_cb(on_pc_mode);   /* ESDeckPC's Device > Mode menu */
     usb_hid_set_cfg_cbs(on_pc_cfg_list, on_pc_cfg_select);   /* ... and Device > Config */
+    usb_hid_set_theme_cbs(on_pc_theme_list, on_pc_theme_select);   /* ... and Device > Theme */
 #if ESDECK_ENABLE_BLE
     ble_manager_set_conn_cb(ble_conn_cb);
 #endif

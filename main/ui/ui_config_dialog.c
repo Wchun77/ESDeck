@@ -773,6 +773,7 @@ static uint8_t     s_pc_total = 0;   /* entries that fit the report */
 static int         s_pc_next  = 0;   /* next index into s_pc_scan */
 static int         s_pc_sent  = 0;   /* entries sent = the next one's index */
 static int         s_pc_wait  = 0;
+static bool        s_pc_theme = false;   /* list being sent: themes (HID_THEME_PAGE) instead of configs */
 
 /* ui_mode_t and cfg_dialog_mode_t list the modes in the same order, but
  * map them by name rather than lean on that. */
@@ -815,9 +816,13 @@ static void pc_list_timer_cb(lv_timer_t *t)
         if (strcmp(name, s_pc_active) == 0) flags |= HID_CFG_F_ACTIVE;
     }
 
-    if (!usb_hid_send_cfg_entry(s_pc_seq, s_pc_mode, (uint8_t)s_pc_sent, s_pc_total, flags, name)) {
+    bool sent = s_pc_theme
+        ? usb_hid_send_theme_entry(s_pc_seq, s_pc_mode, (uint8_t)s_pc_sent, s_pc_total, flags, name)
+        : usb_hid_send_cfg_entry(s_pc_seq, s_pc_mode, (uint8_t)s_pc_sent, s_pc_total, flags, name);
+    if (!sent) {
         if (++s_pc_wait >= PC_LIST_TRIES) {
-            ESP_LOGW("CFG_DLG", "config list for ESDeckPC not sent (endpoint busy)");
+            ESP_LOGW("CFG_DLG", "%s list for ESDeckPC not sent (endpoint busy)",
+                     s_pc_theme ? "theme" : "config");
             pc_list_stop();
         }
         return;
@@ -839,6 +844,7 @@ void ui_config_pc_send_list(uint8_t seq)
     s_pc_next  = 0;
     s_pc_sent  = 0;
     s_pc_wait  = 0;
+    s_pc_theme = false;
     s_pc_active[0] = '\0';
 
     if (m != UI_MODE_CANVAS) {
@@ -883,4 +889,75 @@ void ui_config_pc_select(uint8_t mode, const char *name)
 
     ESP_LOGI("CFG_DLG", "switching config (PC): %s", name);
     apply_config(d, name);
+}
+
+/* The themes on the SD card without "(Default)", for the PC (it adds its
+ * own Default entry). count = 0 on no themes or OOM. */
+static cfg_scan_result_t scan_themes_pc(void)
+{
+    cfg_scan_result_t res = scan_themes();
+    if (res.count > 0) {   /* drop the "(Default)" entry scan_themes() puts first */
+        free(res.names[0]);
+        memmove(res.names, res.names + 1, (size_t)(res.count - 1) * sizeof(char *));
+        res.count--;
+    }
+    return res;
+}
+
+void ui_theme_pc_send_list(uint8_t seq)
+{
+    pc_list_stop();
+
+    ui_mode_t m = ui_settings_get_mode();
+    s_pc_seq   = seq;
+    s_pc_mode  = (uint8_t)m;
+    s_pc_total = 0;
+    s_pc_next  = 0;
+    s_pc_sent  = 0;
+    s_pc_wait  = 0;
+    s_pc_theme = true;
+    s_pc_active[0] = '\0';
+
+    if (ui_theme_supported(m)) {
+        s_pc_scan = scan_themes_pc();
+        int n = 0;
+        for (int i = 0; i < s_pc_scan.count; i++)
+            if (pc_name_fits(s_pc_scan.names[i])) n++;
+        s_pc_total = (uint8_t)(n > 255 ? 255 : n);
+        ui_theme_get(m, s_pc_active, sizeof(s_pc_active));
+    }
+
+    s_pc_timer = lv_timer_create(pc_list_timer_cb, 1, NULL);
+    pc_list_timer_cb(s_pc_timer);   /* first entry right away if the endpoint is free */
+}
+
+void ui_theme_pc_select(uint8_t mode, const char *name)
+{
+    if (ui_ota_in_progress() || ui_switching_screen_visible()) return;   /* busy: the PC can try again */
+    if (!name) name = "";
+
+    ui_mode_t m = ui_settings_get_mode();
+    if (mode != (uint8_t)m || !ui_theme_supported(m)) {
+        ESP_LOGW("CFG_DLG", "PC theme \"%s\" for mode %u ignored (now in %d)", name, mode, (int)m);
+        return;
+    }
+
+    char current[UI_THEME_NAME_LEN];
+    ui_theme_get(m, current, sizeof(current));
+    if (strcmp(current, name) == 0) return;   /* already in use */
+
+    if (name[0]) {
+        cfg_scan_result_t res = scan_themes_pc();
+        bool found = false;
+        for (int i = 0; i < res.count && !found; i++)
+            found = strcmp(res.names[i], name) == 0;
+        cfg_scan_result_free(&res);
+        if (!found) {
+            ESP_LOGW("CFG_DLG", "PC theme %s not found", name);
+            return;
+        }
+    }
+
+    ESP_LOGI("CFG_DLG", "switching theme (PC): %s", name[0] ? name : "(default)");
+    apply_theme(m, name);
 }

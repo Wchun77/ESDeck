@@ -42,7 +42,7 @@ ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起�
 - **Storage 模式**：把 SD 卡當成 USB 隨身碟掛到 PC，直接在 PC 上編輯設定檔和圖片
 - **韌體更新**：可以從 SD 卡更新，也可以透過 ESDeckPC 走 USB 更新（見下方「更新韌體」）
 - **自動關背光**：PC 睡眠或關機時（USB suspend）自動關背光，PC 開機或喚醒時重新打開；背光關著時碰螢幕會暫時亮起。只關背光，不讓 ESP32 休眠
-- **側欄 icon 主題**：每個模式（Canvas 除外）可以在 Settings > Select Theme 各自選一套 icon，只換 side icon，不換背景（見下方「側欄 icon 主題」）
+- **側欄 icon 主題**：每個模式（Canvas 除外）可以在 Settings > Select Theme（或 ESDeckPC 的 Device > Theme）各自選一套 icon，只換 side icon，不換背景（見下方「側欄 icon 主題」）
 - **開機動畫**：可以自訂，從 SD 卡讀取 JPEG 序列幀
 - **螢幕旋轉**：可以設定 0 度或 180 度
 - **裝置上的 Log 檢視**：所有 `ESP_LOG` 都會另外存一份在 64KB 的環形緩衝區，不接序列埠也能在裝置上查看

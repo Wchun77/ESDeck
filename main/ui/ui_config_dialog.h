@@ -36,3 +36,13 @@ void ui_theme_dialog_show(ui_mode_t mode);
  * Canvas isn't handled here -- its configs are on the PC. */
 void ui_config_pc_send_list(uint8_t seq);
 void ui_config_pc_select(uint8_t mode, const char *name);
+
+/* ESDeckPC's Device > Theme menu (HID_SYS_CMD_THEME_*), LVGL thread only.
+ * send_list: the side icon themes on the SD card go out as HID_THEME_PAGE
+ * reports, the current mode's theme flagged (none = Default); total = 0 in
+ * Canvas. select: same as Confirm in Select Theme; name "" = Default;
+ * ignored unless mode is the current mode and name is a theme on the card.
+ * Config and theme lists share one sender: a newer request of either kind
+ * restarts it. */
+void ui_theme_pc_send_list(uint8_t seq);
+void ui_theme_pc_select(uint8_t mode, const char *name);

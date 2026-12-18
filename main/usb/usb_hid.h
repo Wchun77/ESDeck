@@ -92,6 +92,26 @@
 #define HID_CFG_F_ACTIVE         0x01   /* the mode's config in use */
 #define HID_CFG_NAME_MAX         58     /* name bytes incl. NUL in the IN report */
 
+/* PC -> ESP: the current mode's side icon themes, same as Settings > Select
+ * Theme on the device (ESDeckPC's Device > Theme menu, see ui/ui_theme.h).
+ *   CMD_THEME_LIST   : [1] seq -- answered with one HID_THEME_PAGE IN report
+ *                      per theme on the SD card. Default isn't listed: it's
+ *                      "no theme", i.e. no entry flagged active.
+ *   CMD_THEME_SELECT : [1] mode, [2..63] theme name, NUL-terminated, empty =
+ *                      Default -- save it as that mode's theme and reload,
+ *                      same as Confirm in the dialog. Ignored unless mode is
+ *                      the current mode and the name is a theme on the card.
+ * Not for Canvas: it has no theme (a list request in Canvas is answered
+ * with total = 0).
+ *
+ * ESP -> PC (IN report, page HID_THEME_PAGE): same layout as HID_CFG_PAGE,
+ * HID_CFG_F_ACTIVE marks the theme in use. total = 0: no themes (one entry
+ * with an empty name is still sent). Older firmware ignores both commands
+ * (no reply). */
+#define HID_SYS_CMD_THEME_LIST   0x15
+#define HID_SYS_CMD_THEME_SELECT 0x16
+#define HID_THEME_PAGE           0xF6
+
 /* Device identity (several ESDecks on one PC, see dev_info.h).
  *   CMD_NAME_GET : no payload -- answered with one HID_DEV_PAGE IN report
  *   CMD_NAME_SET : [1..] new name, NUL-terminated (ASCII, <= 16 chars) --
@@ -457,6 +477,8 @@ void usb_hid_set_mode_set_cb(usb_hid_mode_set_cb_t cb);
 typedef void (*usb_hid_cfg_list_cb_t)(uint8_t seq);
 typedef void (*usb_hid_cfg_select_cb_t)(uint8_t mode, const char *name);
 void usb_hid_set_cfg_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_t select_cb);
+/* Same for the theme list / a theme (HID_SYS_CMD_THEME_*); name "" = Default. */
+void usb_hid_set_theme_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_t select_cb);
 /* PC renamed the device / asked it to identify itself (HID_SYS_CMD_NAME_SET
  * / _IDENTIFY). Called from the TinyUSB task -- hop to the LVGL thread
  * (the name has to be written to NVS, and the UI redrawn). name is a
@@ -477,6 +499,9 @@ bool usb_hid_send_dev_name(uint8_t status);
  * HID is off -- the caller retries on its next tick. */
 bool usb_hid_send_cfg_entry(uint8_t seq, uint8_t mode, uint8_t index, uint8_t total,
                             uint8_t flags, const char *name);
+/* One theme-list entry (HID_THEME_PAGE), same layout and return value. */
+bool usb_hid_send_theme_entry(uint8_t seq, uint8_t mode, uint8_t index, uint8_t total,
+                              uint8_t flags, const char *name);
 void usb_hid_set_ota_begin_cb(usb_hid_ota_begin_cb_t cb);
 void usb_hid_ota_erased(void);                       /* worker: erase done */
 int  usb_hid_ota_read(uint8_t *buf, size_t max);    /* worker: > 0 bytes, 0 = end, < 0 = error/timeout */

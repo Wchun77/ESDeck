@@ -1079,13 +1079,34 @@ void usb_hid_set_cfg_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_t 
     s_cfg_select_cb = select_cb;
 }
 
+static usb_hid_cfg_list_cb_t   s_theme_list_cb   = NULL;
+static usb_hid_cfg_select_cb_t s_theme_select_cb = NULL;
+void usb_hid_set_theme_cbs(usb_hid_cfg_list_cb_t list_cb, usb_hid_cfg_select_cb_t select_cb)
+{
+    s_theme_list_cb   = list_cb;
+    s_theme_select_cb = select_cb;
+}
+
+/* Config and theme lists share one layout, only the page differs. */
+static bool send_list_entry(uint8_t page, uint8_t seq, uint8_t mode, uint8_t index,
+                            uint8_t total, uint8_t flags, const char *name)
+{
+    if (!s_active || !tud_hid_n_ready(HID_ITF_VENDOR)) return false;
+    uint8_t r[HID_VENDOR_IN_LEN] = { page, seq, mode, index, total, flags };
+    if (name) memcpy(r + 6, name, strnlen(name, HID_CFG_NAME_MAX - 1));
+    return vendor_send(r, sizeof(r));
+}
+
 bool usb_hid_send_cfg_entry(uint8_t seq, uint8_t mode, uint8_t index, uint8_t total,
                             uint8_t flags, const char *name)
 {
-    if (!s_active || !tud_hid_n_ready(HID_ITF_VENDOR)) return false;
-    uint8_t r[HID_VENDOR_IN_LEN] = { HID_CFG_PAGE, seq, mode, index, total, flags };
-    if (name) memcpy(r + 6, name, strnlen(name, HID_CFG_NAME_MAX - 1));
-    return vendor_send(r, sizeof(r));
+    return send_list_entry(HID_CFG_PAGE, seq, mode, index, total, flags, name);
+}
+
+bool usb_hid_send_theme_entry(uint8_t seq, uint8_t mode, uint8_t index, uint8_t total,
+                              uint8_t flags, const char *name)
+{
+    return send_list_entry(HID_THEME_PAGE, seq, mode, index, total, flags, name);
 }
 
 /* Status IN report. tries > 1 (worker task only) retries for a while if
@@ -1885,6 +1906,18 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
         name[n] = '\0';
         ESP_LOGI(TAG, "PC requested config %s (mode %u)", name, buffer[1]);
         if (s_cfg_select_cb) s_cfg_select_cb(buffer[1], name);
+    }
+    else if (cmd == HID_SYS_CMD_THEME_LIST && bufsize >= 2) {
+        if (s_theme_list_cb) s_theme_list_cb(buffer[1]);
+    }
+    else if (cmd == HID_SYS_CMD_THEME_SELECT && bufsize >= 2) {
+        char name[64] = "";
+        size_t n = bufsize - 2;
+        if (n > sizeof(name) - 1) n = sizeof(name) - 1;
+        memcpy(name, buffer + 2, n);
+        name[n] = '\0';
+        ESP_LOGI(TAG, "PC requested theme \"%s\" (mode %u)", name, buffer[1]);
+        if (s_theme_select_cb) s_theme_select_cb(buffer[1], name);
     }
     else if (cmd == HID_SYS_CMD_NAME_GET) {
         /* Answered right here when the endpoint is free (dev_info's name
