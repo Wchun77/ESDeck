@@ -1,79 +1,140 @@
-| Supported Targets | ESP32-S3 |
-| ----------------- | -------- |
+# ESDeck
 
-| Supported LCD Controller    | ST7701 |
-| ----------------------------| -------|
+ESDeck 是跑在 Waveshare ESP32-S3-Touch-LCD-7（7 吋 800×480 觸控螢幕）上的桌面控制面板韌體，用 ESP-IDF 和 LVGL 8 開發。透過 USB 接到 PC 後，可以當作快捷鍵面板、系統監控螢幕、媒體控制器或觸控板使用。
 
-| Supported Touch Controller  |  GT911 |
-| ----------------------------| -------|
+## 搭配 ESDeckPC
 
-# RGB Avoid Tearing Example
+ESDeck 要跟 PC 端的 [ESDeckPC](https://github.com/Wchun77/ESDeckPC) 一起使用，兩邊缺一不可：
 
-[esp_lcd](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/lcd.html) provides several panel drivers out-of box, e.g. ST7789, SSD1306, NT35510. However, there're a lot of other panels on the market, it's beyond `esp_lcd` component's responsibility to include them all.
+| | ESDeck（本專案） | ESDeckPC |
+|---|---|---|
+| 角色 | 顯示介面、接收觸控 | 執行動作、提供資料 |
+| 負責 | 畫面、按鈕、側欄、設定 | 執行按鈕的 action、回傳 CPU/GPU 等監控數據、媒體資訊、Canvas 頁面、透過 USB 更新韌體 |
 
-`esp_lcd` allows user to add their own panel drivers in the project scope (i.e. panel driver can live outside of esp-idf), so that the upper layer code like LVGL porting code can be reused without any modifications, as long as user-implemented panel driver follows the interface defined in the `esp_lcd` component.
+兩者之間透過 USB 的 vendor HID 介面溝通。觸控板和鍵盤輸入則走標準 HID，不裝 ESDeckPC 也能用。
 
-This example demonstrates how to avoid tearing when using LVGL with RGB interface screens in an esp-idf project. The example will use the LVGL library to draw a stylish music player.
+## 硬體
 
-This example uses the [esp_timer](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/system/esp_timer.html) to generate the ticks needed by LVGL and uses a dedicated task to run the `lv_timer_handler()`. Since the LVGL APIs are not thread-safe, this example uses a mutex which be invoked before the call of `lv_timer_handler()` and released after it. The same mutex needs to be used in other tasks and threads around every LVGL (lv_...) related function call and code. For more porting guides, please refer to [LVGL porting doc](https://docs.lvgl.io/master/porting/index.html).
+- 開發板：Waveshare ESP32-S3-Touch-LCD-7（ESP32-S3、16MB flash 模組、8MB Octal PSRAM、RGB 介面 LCD、GT911 觸控）
+- microSD 卡：放設定檔、icon、背景圖和開機動畫。Deck、Monitor、Mix 和 Storage 模式需要
+- 電路圖：[`doc/ESP32-S3-Touch-LCD-7-Sch.pdf`](doc/ESP32-S3-Touch-LCD-7-Sch.pdf)
 
-## How to use the example
+韌體的分區表以 8MB flash 規劃，見 [`partitions.csv`](partitions.csv)。
 
-## ESP-IDF Required
+## 功能
 
-### Hardware Required
+### 模式
 
-* An ESP32-S3R8 development board
-* A ST7701 LCD panel, with RGB interface
-* An USB cable for power supply and programming
+| 模式 | 說明 | 需要 SD 卡 |
+|---|---|---|
+| Deck | 多頁的快捷鍵面板，按鈕的動作由 ESDeckPC 執行 | 是 |
+| Monitor | 顯示 CPU、GPU、記憶體、網路、硬碟等數據和時鐘 | 是 |
+| Media | 播放中的媒體資訊和控制 | 否 |
+| Touchpad | Windows Precision Touchpad，支援多指手勢，內建注音鍵盤 | 否 |
+| Canvas | 由 ESDeckPC 繪製並傳送的頁面 | 否 |
+| Mix | 從其他模式挑選頁面，組成同一條側邊欄 | 是 |
 
-### Hardware Connection
+沒有插 SD 卡時，需要 SD 卡的模式會變成灰色、不能選，插卡後要重新開機才會恢復。開機時要進入哪個模式，可以在 Settings 裡設定。
 
-The connection between ESP Board and the LCD is as follows:
+### 其他
+
+- **USB 複合裝置**：vendor HID（跟 ESDeckPC 溝通）、鍵盤加滑鼠、Precision Touchpad，共 3 個 HID 介面
+- **Storage 模式**：把 SD 卡當成 USB 隨身碟掛到 PC，直接在 PC 上編輯設定檔和圖片
+- **韌體更新**：可以從 SD 卡更新，也可以透過 ESDeckPC 走 USB 更新（見下方「更新韌體」）
+- **自動關背光**：PC 睡眠或關機時（USB suspend）自動關背光，PC 開機或喚醒時重新打開；背光關著時碰螢幕會暫時亮起。只關背光，不讓 ESP32 休眠
+- **開機動畫**：可以自訂，從 SD 卡讀取 JPEG 序列幀
+- **螢幕旋轉**：可以設定 0 度或 180 度
+- **裝置上的 Log 檢視**：所有 `ESP_LOG` 都會另外存一份在 64KB 的環形緩衝區，不接序列埠也能在裝置上查看
+- **Coredump**：當機時把 coredump 存到 flash，下次開機自動複製到 SD 卡，解析方式見 [`doc/Coredump_解析說明.md`](doc/Coredump_解析說明.md)
+- **BLE 手機通知（ANCS）**：開發中，目前預設關閉（`app_config.h` 的 `ESDECK_ENABLE_BLE`）
+
+## SD 卡結構
+
+第一次開機時，缺少的資料夾會自動建立。
 
 ```
-       ESP Board                           RGB  Panel
-+-----------------------+              +-------------------+
-|                   GND +--------------+GND                |
-|                       |              |                   |
-|                   3V3 +--------------+VCC                |
-|                       |              |                   |
-|                   PCLK+--------------+PCLK               |
-|                       |              |                   |
-|             DATA[15:0]+--------------+DATA[15:0]         |
-|                       |              |                   |
-|                  HSYNC+--------------+HSYNC              |
-|                       |              |                   |
-|                  VSYNC+--------------+VSYNC              |
-|                       |              |                   |
-|                     DE+--------------+DE                 |
-|                       |              |                   |
-|               BK_LIGHT+--------------+BLK                |
-+-----------------------+              |                   |
-                               3V3-----+DISP_EN            |
-                                       |                   |
-                                       +-------------------+
+/
+├── config/
+│   ├── deck/          Deck 設定檔（.json，可以放多個，在 Settings 選擇要用哪一個）
+│   ├── monitor/       Monitor 設定檔
+│   ├── media/         Media 設定檔
+│   ├── touchpad/      Touchpad 設定檔
+│   └── mix/           Mix 設定檔
+├── assets/
+│   ├── icons/         Deck 按鈕的 icon
+│   ├── side_icons/    側欄 icon（64×64 PNG）
+│   ├── backgrounds/   背景圖
+│   ├── boot/          自訂開機動畫（frame_0000.jpg、frame_0001.jpg…）
+│   └── fonts/bin/     預先轉好的 LVGL 字型（lv_font_conv --format bin）
+│       ├── clock/     Monitor 時鐘的數字字型
+│       └── notify/    通知用的中文字型
+├── update/            放韌體更新檔
+└── .dump/             當機時匯出的 coredump
 ```
 
-* The LCD parameters and GPIO number used by this example can be changed in [example_rgb_avoid_tearing.c](main/example_rgb_avoid_tearing.c). Especially, please pay attention to the **vendor specific initialization**, it can be different between manufacturers and should consult the LCD supplier for initialization sequence code.
-* The LVGL parameters can be changed not only through `menuconfig` but also directly in `lvgl_conf.h`
+字型只支援預先轉換好的 `.bin` 格式，不支援在裝置上直接讀 `.ttf`。原因寫在 `main/app_config.h` 的註解裡。
 
-### Configure the Project
+## 建置與燒錄
 
-Run `idf.py menuconfig` and navigate to `Example Configuration` menu.
+### 環境
 
-### Build and Flash
+- ESP-IDF **v5.4.1**
+- 相依元件由 component manager 自動下載：`espressif/esp_tinyusb`（2.1.1）、`espressif/tinyusb`、`espressif/esp_new_jpeg`
+- `components/` 裡直接放了修改過的 `lvgl`（8.4.0）、`esp_lcd_touch` 和 `esp_lcd_touch_gt911`
 
-Run `idf.py set-target esp32s3` to select the target chip.
+### 步驟
 
-Run `idf.py -p PORT build flash monitor` to build, flash and monitor the project. A fancy animation will show up on the LCD as expected.
+```bash
+idf.py set-target esp32s3   # 第一次才需要
+idf.py build
+idf.py -p <COM 埠> flash monitor
+```
 
-The first time you run `idf.py` for the example will cost extra time as the build system needs to address the component dependencies and downloads the missing components from registry into `managed_components` folder.
+改過 `sdkconfig.defaults` 或 Kconfig 選項之後，建議先執行 `idf.py fullclean` 再建置。
 
-(To exit the serial monitor, type ``Ctrl-]``.)
+### 注意事項
 
-See the [Getting Started Guide](https://docs.espressif.com/projects/esp-idf/en/latest/get-started/index.html) for full steps to configure and use ESP-IDF to build projects.
+- **`sdkconfig` 和 `sdkconfig.defaults` 裡只能寫 ASCII**。Windows 上的 kconfgen 會用系統編碼（例如 cp950）讀檔，遇到 UTF-8 的中文註解就會建置失敗。`.c` 和 `.h` 檔不受影響。
+- **不要自己定義 `tud_mount_cb`、`tud_umount_cb`、`tud_suspend_cb`、`tud_resume_cb`**。esp_tinyusb 已經定義了這些函式，USB 事件請透過 `tinyusb_config_t` 的 `event_cb` 處理（見 `main/usb/usb_hid.c`）。
+- **`waveshare_rgb_lcd_port.h` 裡定義了 `static const char *TAG`**。有 include 這個標頭檔的 `.c` 檔，log tag 要取別的名字。
+- **跨 task 操作 LVGL 請用 `lvgl_port_async_call()`**，不要直接呼叫 `lv_async_call()`，見 `main/lvgl_port.h`。
 
-## Troubleshooting
+## 更新韌體
 
-For any technical queries, please open an [issue](https://github.com/espressif/esp-iot-solution/issues) on GitHub. We will get back to you soon.
+韌體版本定義在最上層 `CMakeLists.txt` 的 `PROJECT_VER`。
+
+**從 SD 卡更新**
+
+1. 把建置出來的 `.bin` 放到 SD 卡的 `update/` 資料夾。檔名必須包含 `ESDeck` 並以 `.bin` 結尾，例如 `ESDeck_v6_2_4.bin`，避免誤刷到別的專案的韌體。
+2. 重新開機，裝置會先詢問要不要更新。選 Yes 就會更新並自動重開機。
+
+**透過 USB 更新**
+
+由 ESDeckPC 把韌體透過 vendor HID 傳給裝置，不需要拔 SD 卡。
+
+分區表有兩個 app 分區（`ota_0`、`ota_1`），更新失敗時會留在原本的版本。
+
+## 專案結構
+
+```
+main/
+├── main.c                  開機流程
+├── app_config.h            專案名稱、SD 卡路徑、功能開關
+├── lvgl_port.c/.h          LVGL 移植層（畫面、觸控、跨 task 呼叫）
+├── waveshare_rgb_lcd_port.c/.h   LCD、背光、CH422G IO 擴充
+├── sys_clock.c             系統時間
+├── sys_log.c               Log 環形緩衝區
+├── ui/                     各模式的畫面、設定頁、共用元件、圖片池
+├── usb/                    USB HID、USB 隨身碟（MSC）
+├── ble/                    BLE / ANCS（開發中）
+├── power_manager/          PC 睡眠時自動關背光
+├── fs_manager/             SD 卡掛載和檔案工具
+├── nvs_manager/            NVS 存取
+├── ota_manager/            韌體更新
+├── dump_manager/           Coredump 匯出
+├── dev_info/               裝置序號和名稱
+└── anim/                   開機動畫
+components/                 修改過的 LVGL 和觸控驅動
+doc/                        電路圖、Coredump 解析說明
+tools/                      輔助腳本
+```
